@@ -15,6 +15,7 @@ import {
   renderWithHeadlessBrowser,
   isClientSideSpaShell
 } from './server/htmlExtractor';
+import { registerMcpRoutes } from './server/mcpEngine';
 
 // ==============================================================================
 // GEMINI MULTI-KEY ROTATION & AUTO-FAILOVER POOL
@@ -470,10 +471,15 @@ export async function validateUrlSafety(targetUrl: string): Promise<URL> {
     throw new Error(`Security Block (SSRF Protection): Target hostname is a restricted/private IP: ${hostname}`);
   }
 
-  // Pre-flight DNS resolution to inspect destination IP addresses
+  // Pre-flight DNS resolution to inspect destination IP addresses (with 5s timeout)
   let records: Array<{ address: string; family: number }> = [];
   try {
-    records = await dns.lookup(hostname, { all: true });
+    records = await Promise.race([
+      dns.lookup(hostname, { all: true }),
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('DNS lookup timed out after 5000ms')), 5000)
+      ),
+    ]);
   } catch (err: any) {
     throw new Error(`DNS resolution failed for hostname: ${hostname} (${err.message})`);
   }
@@ -517,6 +523,8 @@ export async function safeFetch(
       try {
         const startTime = Date.now();
         response = await axios({
+          maxContentLength: 10 * 1024 * 1024,
+          maxBodyLength: 10 * 1024 * 1024,
           ...config,
           url: currentUrl,
           maxRedirects: 0,
@@ -553,12 +561,18 @@ export async function safeFetch(
 
     // 3. If redirect response (301, 302, 303, 307, 308), extract Location and re-validate before next hop
     if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const redirectLocation = response.headers['location'];
+      const rawLocation = response.headers['location'];
+      const redirectLocation = Array.isArray(rawLocation) ? rawLocation[0] : rawLocation;
       if (!redirectLocation) {
         return response; // No location header, return response
       }
 
-      const nextUrl = new URL(redirectLocation, currentUrl).toString();
+      let nextUrl: string;
+      try {
+        nextUrl = new URL(redirectLocation, currentUrl).toString();
+      } catch {
+        return response;
+      }
       console.log(`[SAFE_FETCH] Intercepted redirect ${response.status}: ${currentUrl} -> ${nextUrl}. Re-validating DNS safety...`);
       currentUrl = nextUrl;
       hops++;
@@ -1011,10 +1025,13 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
         systemInstruction += `\n\nContext for this session (crawled data, URLs, etc.):\n${context}`;
       }
 
-      res.setHeader('Content-Type', 'text/event-stream');
-      res.setHeader('Cache-Control', 'no-cache');
-      res.setHeader('Connection', 'keep-alive');
+      req.setTimeout(0);
+      res.setTimeout(0);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache, no-transform');
+      res.setHeader('X-Accel-Buffering', 'no');
       res.flushHeaders();
+      res.write(': stream-open\n\n');
 
       // Format contents for @google/genai
       const contentsPayload: any[] = [];
@@ -1134,14 +1151,38 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
     return res.json({ subdomains: safeSubdomains, passiveMode: true });
   });
 
+  const safeCompileRegexList = (raw: string): RegExp[] => {
+    const out: RegExp[] = [];
+    for (const part of raw.split(',').map((p) => p.trim()).filter(Boolean)) {
+      try {
+        out.push(new RegExp(part, 'i'));
+      } catch {
+        // Fallback to literal escaped match so invalid user regex never crashes the SSE endpoint
+        out.push(new RegExp(part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'));
+      }
+    }
+    return out;
+  };
+
   // SSE endpoint for crawling
   app.get('/api/crawl', async (req, res) => {
+    req.setTimeout(0);
+    res.setTimeout(0);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    res.write(': stream-open\n\n');
+
     const targetUrl = req.query.url as string;
-    const mode = req.query.mode as 'single' | 'subdir' | 'domain';
-    const maxPages = parseInt(req.query.maxPages as string) || 50;
-    const maxDepth = parseInt(req.query.maxDepth as string) || 3;
-    const maxBreadth = parseInt(req.query.maxBreadth as string) || 1000;
-    const crawlDelay = Math.max(0, Math.min(10000, parseInt(req.query.crawlDelay as string) || 0));
+    const mode = (req.query.mode as 'single' | 'subdir' | 'domain') || 'domain';
+    const parsedMaxPages = parseInt(req.query.maxPages as string, 10);
+    const maxPages = Number.isNaN(parsedMaxPages) ? 50 : Math.max(1, Math.min(2000, parsedMaxPages));
+    const parsedMaxDepth = parseInt(req.query.maxDepth as string, 10);
+    const maxDepth = Number.isNaN(parsedMaxDepth) ? 3 : Math.max(0, Math.min(10, parsedMaxDepth));
+    const parsedMaxBreadth = parseInt(req.query.maxBreadth as string, 10);
+    const maxBreadth = Number.isNaN(parsedMaxBreadth) ? 1000 : Math.max(1, Math.min(10000, parsedMaxBreadth));
+    const crawlDelay = Math.max(0, Math.min(10000, parseInt(req.query.crawlDelay as string, 10) || 0));
     const restrictDomain = ((req.query.restrictDomain as string) || '').trim().toLowerCase();
     const extractAll = req.query.extractAll === 'true';
     const fuzzPaths = req.query.fuzzPaths === 'true';
@@ -1151,11 +1192,8 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
     const fileTypesRaw = (req.query.fileTypes as string) || '';
     const fileTypesList = fileTypesRaw.split(',').map(ext => ext.trim().toLowerCase().replace(/^\./, '')).filter(Boolean);
 
-    const includePatternsRaw = (req.query.includePatterns as string) || '';
-    const includePatternsList = includePatternsRaw.split(',').map(p => p.trim()).filter(Boolean).map(p => new RegExp(p, 'i'));
-
-    const excludePatternsRaw = (req.query.excludePatterns as string) || '';
-    const excludePatternsList = excludePatternsRaw.split(',').map(p => p.trim()).filter(Boolean).map(p => new RegExp(p, 'i'));
+    const includePatternsList = safeCompileRegexList((req.query.includePatterns as string) || '');
+    const excludePatternsList = safeCompileRegexList((req.query.excludePatterns as string) || '');
 
     const excludeExtensionsRaw = (req.query.excludeExtensions as string) || '';
     const excludeExtensionsList = excludeExtensionsRaw.split(',').map(ext => ext.trim().toLowerCase().replace(/^\./, '')).filter(Boolean);
@@ -1180,19 +1218,15 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
     if (customRegexRaw) {
       try {
         customRegex = new RegExp(customRegexRaw, 'i');
-      } catch (e) {}
+      } catch {}
     }
 
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders();
-
     if (!targetUrl) {
-      res.write(`data: ${JSON.stringify({ error: 'URL is required' })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'error', message: 'URL is required' })}\n\n`);
       return res.end();
     }
 
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
     try {
       const parsedStartUrl = new URL(targetUrl);
       const startDomain = parsedStartUrl.hostname.toLowerCase();
@@ -1248,18 +1282,20 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
       let errorsCount = 0;
 
       let isClientConnected = true;
-      req.on('close', () => {
-        isClientConnected = false;
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          isClientConnected = false;
+        }
       });
 
-      const heartbeat = setInterval(() => {
-        if (isClientConnected) {
-          res.write(':\n\n'); // SSE comment for keep-alive
+      heartbeat = setInterval(() => {
+        if (isClientConnected && !res.writableEnded && !res.destroyed) {
+          res.write(': keepalive\n\n');
         }
-      }, 15000);
+      }, 5000);
 
       const sendEvent = (type: string, data: any) => {
-        if (!isClientConnected) return;
+        if (!isClientConnected || res.writableEnded || res.destroyed) return;
         res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
       };
 
@@ -1457,14 +1493,14 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
       };
 
       // Check sitemap if domain mode
-      if (mode === 'domain') {
+      if (mode === 'domain' && isClientConnected) {
         try {
           sendEvent('status', { message: 'Checking robots.txt & sitemap.xml...', log: 'Starting robots/sitemap phase' });
           const robotsUrl = new URL('/robots.txt', targetUrl).toString();
-          const robotsRes = await axiosWithRetry(robotsUrl, { timeout: 5000 }).catch(() => null);
+          const robotsRes = await axiosWithRetry(robotsUrl, { timeout: 4000 }, 0).catch(() => null);
           
           let sitemapUrl = new URL('/sitemap.xml', targetUrl).toString();
-          if (robotsRes && robotsRes.data) {
+          if (robotsRes && typeof robotsRes.data === 'string') {
             const sitemapMatch = robotsRes.data.match(/Sitemap:\s*(.+)/i);
             if (sitemapMatch) {
               sitemapUrl = sitemapMatch[1].trim();
@@ -1479,14 +1515,18 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
             }
           }
 
-          const sitemapRes = await axiosWithRetry(sitemapUrl, { timeout: 5000 }).catch(() => null);
-          if (sitemapRes && sitemapRes.data) {
-            const $sitemap = cheerio.load(sitemapRes.data, { xmlMode: true });
-            $sitemap('loc').each((_, el) => {
-              const loc = $sitemap(el).text();
-              processHref(loc, targetUrl, 'sitemap', 0);
-            });
-            sendEvent('status', { message: `Found ${foundLinks.size} links from sitemap.`, log: 'Sitemap processed successfully' });
+          if (isClientConnected) {
+            const sitemapRes = await axiosWithRetry(sitemapUrl, { timeout: 4000 }, 0).catch(() => null);
+            if (sitemapRes && typeof sitemapRes.data === 'string') {
+              const $sitemap = cheerio.load(sitemapRes.data.slice(0, 2 * 1024 * 1024), { xmlMode: true });
+              const locs = $sitemap('loc').toArray().slice(0, maxPages * 50);
+              for (const el of locs) {
+                if (!isClientConnected) break;
+                const loc = $sitemap(el).text();
+                processHref(loc, targetUrl, 'sitemap', 0);
+              }
+              sendEvent('status', { message: `Found ${foundLinks.size} links from sitemap.`, log: 'Sitemap processed successfully' });
+            }
           }
         } catch (e: any) {
           errorsCount++;
@@ -1713,12 +1753,17 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
         pagesCrawled, 
         errors: errorsCount 
       });
-      clearInterval(heartbeat);
-      setTimeout(() => res.end(), 250);
+      if (heartbeat) clearInterval(heartbeat);
+      if (!res.writableEnded) {
+        res.end();
+      }
       
     } catch (error: any) {
-      res.write(`data: ${JSON.stringify({ type: 'error', message: error.message })}\n\n`);
-      res.end();
+      if (heartbeat) clearInterval(heartbeat);
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(`data: ${JSON.stringify({ type: 'error', message: error?.message || 'Crawl error' })}\n\n`);
+        res.end();
+      }
     }
   });
 
@@ -1756,33 +1801,36 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
 
   // SSE endpoint for AI Smart Crawler
   app.get('/api/smart-crawl', async (req, res) => {
+    req.setTimeout(0);
+    res.setTimeout(0);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    res.write(': stream-open\n\n');
+
     const targetUrl = req.query.url as string;
     const instruction = req.query.instruction as string;
-    const maxPages = parseInt(req.query.maxPages as string) || 20;
-    const maxDepth = parseInt(req.query.maxDepth as string) || 2;
+    const parsedMaxPages = parseInt(req.query.maxPages as string, 10);
+    const maxPages = Number.isNaN(parsedMaxPages) ? 20 : Math.max(1, Math.min(200, parsedMaxPages));
+    const parsedMaxDepth = parseInt(req.query.maxDepth as string, 10);
+    const maxDepth = Number.isNaN(parsedMaxDepth) ? 2 : Math.max(0, Math.min(8, parsedMaxDepth));
     
-    const includePatternsRaw = (req.query.includePatterns as string) || '';
-    const includePatternsList = includePatternsRaw.split(',').map(p => p.trim()).filter(Boolean).map(p => new RegExp(p, 'i'));
-
-    const excludePatternsRaw = (req.query.excludePatterns as string) || '';
-    const excludePatternsList = excludePatternsRaw.split(',').map(p => p.trim()).filter(Boolean).map(p => new RegExp(p, 'i'));
+    const includePatternsList = safeCompileRegexList((req.query.includePatterns as string) || '');
+    const excludePatternsList = safeCompileRegexList((req.query.excludePatterns as string) || '');
 
     const includeDomainsRaw = (req.query.includeDomains as string) || '';
-    const includeDomainsList = includeDomainsRaw.split(',').map(p => p.trim().toLowerCase()).filter(Boolean);
+    const includeDomainsList = includeDomainsRaw.split(',').map(d => d.trim().toLowerCase()).filter(Boolean);
 
     const excludeExtensionsRaw = (req.query.excludeExtensions as string) || '';
     const excludeExtensionsList = excludeExtensionsRaw.split(',').map(ext => ext.trim().toLowerCase()).filter(Boolean);
-    
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
-    res.flushHeaders();
 
     if (!targetUrl || !instruction) {
-      res.write(`data: ${JSON.stringify({ error: 'URL and Instruction are required' })}\n\n`);
+      res.write(`data: ${JSON.stringify({ type: 'error', message: 'URL and Instruction are required' })}\n\n`);
       return res.end();
     }
 
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
     try {
       const parsedStartUrl = new URL(targetUrl);
       const startDomain = parsedStartUrl.hostname;
@@ -1794,18 +1842,20 @@ CRITICAL HALLUCINATION PREVENTION & REAL-TIME GROUNDING RULES:
       let errorsCount = 0;
 
       let isClientConnected = true;
-      req.on('close', () => {
-        isClientConnected = false;
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          isClientConnected = false;
+        }
       });
 
-      const heartbeat = setInterval(() => {
-        if (isClientConnected) {
-          res.write(':\n\n'); 
+      heartbeat = setInterval(() => {
+        if (isClientConnected && !res.writableEnded && !res.destroyed) {
+          res.write(': keepalive\n\n');
         }
-      }, 15000);
+      }, 5000);
 
       const sendEvent = (type: string, data: any) => {
-        if (!isClientConnected) return;
+        if (!isClientConnected || res.writableEnded || res.destroyed) return;
         res.write(`data: ${JSON.stringify({ type, ...data })}\n\n`);
       };
       
@@ -2107,12 +2157,17 @@ Generate a structured Markdown summary report in Bengali & English with:
       }
 
       sendEvent('done', { total: foundLinks.size, pagesCrawled, errors: errorsCount });
-      clearInterval(heartbeat);
-      setTimeout(() => res.end(), 250);
+      if (heartbeat) clearInterval(heartbeat);
+      if (!res.writableEnded) {
+        res.end();
+      }
       
     } catch (error: any) {
-      res.write(`data: ${JSON.stringify({ type: 'error', message: error.message })}\n\n`);
-      res.end();
+      if (heartbeat) clearInterval(heartbeat);
+      if (!res.writableEnded && !res.destroyed) {
+        res.write(`data: ${JSON.stringify({ type: 'error', message: error?.message || 'Smart crawl error' })}\n\n`);
+        res.end();
+      }
     }
   });
 
@@ -2326,10 +2381,13 @@ Return ONLY a JSON array of strings, e.g. ["tech", "blog", "research"].`;
       return res.status(400).json({ error: 'Array of URLs is required' });
     }
 
-    res.setHeader('Content-Type', 'text/event-stream');
-    res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Connection', 'keep-alive');
+    req.setTimeout(0);
+    res.setTimeout(0);
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders();
+    res.write(': stream-open\n\n');
 
     let isClientConnected = true;
     res.on('close', () => {
@@ -2611,6 +2669,17 @@ Return ONLY a JSON array of strings, e.g. ["tech", "blog", "research"].`;
       console.error(e);
       res.status(500).json({ error: e.message || 'An error occurred' });
     }
+  });
+
+  // Register Scoped MCP JSON-RPC 2.0, Stdio Bridge, & Headless Agent REST Routes
+  registerMcpRoutes(app, {
+    safeFetch,
+    isStaticAssetPath,
+    isUrlDomainAllowed,
+    validateAndScoreUrlWithInstruction,
+    sanitizeAndDecodeUrl,
+    extractPageMetadataAndEntities,
+    geminiKeyPool,
   });
 
   // Vite middleware for development vs static asset serving for production

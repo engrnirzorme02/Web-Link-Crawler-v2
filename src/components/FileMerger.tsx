@@ -197,25 +197,25 @@ export function FileMerger({ session, userId, onSessionCreated }: FileMergerProp
   };
 
   return (
-    <div className="flex flex-col h-auto md:h-full pb-16 md:pb-0 w-full bg-zinc-50 dark:bg-zinc-950 md:rounded-[24px] lg:rounded-[32px] md:shadow-2xl md:border border-zinc-200/50 dark:border-zinc-800/50 md:overflow-hidden relative">
-      <div className="flex flex-col md:flex-row flex-1 md:min-h-0 md:overflow-hidden">
+    <div className="flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#1F2420] rounded-2xl border border-[#DCE2DC] dark:border-[#3A443D] overflow-hidden relative">
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-y-auto lg:overflow-hidden">
         
         {/* Left Column: Input */}
-        <div className="w-full md:w-[380px] flex-none flex-shrink-0 bg-white dark:bg-zinc-900 md:border-r border-zinc-200 dark:border-zinc-800 flex flex-col md:min-h-0">
-          <div className="flex-1 md:overflow-y-auto p-5 md:p-6 space-y-6 custom-scrollbar">
+        <div className="w-full lg:w-[340px] xl:w-[380px] shrink-0 bg-white dark:bg-[#1F2420] border-b lg:border-b-0 lg:border-r border-[#DCE2DC] dark:border-[#3A443D] flex flex-col lg:min-h-0">
+          <div className="flex-1 lg:overflow-y-auto p-4 sm:p-5 space-y-5 custom-scrollbar">
             <div>
-              <h2 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-cyan-600 to-blue-600 dark:from-cyan-400 dark:to-blue-400 flex items-center gap-2 mb-2">
-                <Merge className="w-6 h-6 text-cyan-500" />
+              <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2 mb-1.5">
+                <Merge className="w-5 h-5 text-[#287653] dark:text-[#75B992]" />
                 File Merger
               </h2>
-              <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Upload files (PDF, HTML, MD, TXT, JSON) to extract their contents and merge them into a single Markdown or PDF file.
+              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400">
+                Upload PDF, HTML, MD, TXT, or JSON files and merge them into a single Markdown or PDF file.
               </p>
             </div>
 
             <div className="space-y-4">
-              <div className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl p-8 flex flex-col items-center justify-center text-center bg-zinc-50 dark:bg-zinc-800/50 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer" onClick={() => fileInputRef.current?.click()}>
-                <Upload className="w-8 h-8 text-zinc-400 mb-3" />
+              <div className="border-2 border-dashed border-[#DCE2DC] dark:border-[#3A443D] rounded-xl p-6 sm:p-8 flex flex-col items-center justify-center text-center bg-[#F7F8F6] dark:bg-[#171B18] hover:bg-[#F0F2EF] dark:hover:bg-[#262D28] transition-colors cursor-pointer" onClick={() => fileInputRef.current?.click()}>
+                <Upload className="w-7 h-7 text-[#287653] dark:text-[#75B992] mb-2.5" />
                 <p className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Click to upload files</p>
                 <p className="text-xs text-zinc-500 mt-1">Supports PDF, MD, HTML, TXT, JSON</p>
                 <input 
@@ -229,15 +229,15 @@ export function FileMerger({ session, userId, onSessionCreated }: FileMergerProp
               </div>
 
               {isProcessing && (
-                <div className="bg-cyan-50 dark:bg-cyan-900/20 p-4 rounded-xl border border-cyan-100 dark:border-cyan-800/30">
+                <div className="bg-[#287653]/10 p-3.5 rounded-xl border border-[#287653]/20">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="text-sm font-medium text-cyan-700 dark:text-cyan-400">{progress.message}</span>
-                    <span className="text-xs text-cyan-600 dark:text-cyan-500">{progress.current} / {progress.total}</span>
+                    <span className="text-xs sm:text-sm font-medium text-[#287653] dark:text-[#75B992] truncate">{progress.message}</span>
+                    <span className="text-xs font-mono tabular-nums text-[#287653] dark:text-[#75B992] shrink-0 ml-2">{progress.current} / {progress.total}</span>
                   </div>
-                  <div className="h-1.5 w-full bg-cyan-200 dark:bg-cyan-900/50 rounded-full overflow-hidden">
+                  <div className="h-1.5 w-full bg-[#287653]/20 rounded-full overflow-hidden">
                     <div 
-                      className="h-full bg-cyan-600 dark:bg-cyan-500 transition-all duration-300 ease-out rounded-full"
-                      style={{ width: `${Math.max(5, (progress.current / progress.total) * 100)}%` }}
+                      className="h-full bg-[#287653] dark:bg-[#75B992] transition-all duration-300 ease-out rounded-full"
+                      style={{ width: `${Math.max(5, (progress.current / Math.max(1, progress.total)) * 100)}%` }}
                     />
                   </div>
                 </div>
@@ -247,95 +247,96 @@ export function FileMerger({ session, userId, onSessionCreated }: FileMergerProp
         </div>
 
         {/* Right Column: Files & Actions */}
-        <div className="flex-1 flex flex-col min-w-0 bg-zinc-50 dark:bg-zinc-950/50 relative">
-          <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50 backdrop-blur-sm flex justify-between items-center shrink-0">
-             <div className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-zinc-500" />
-                <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  Uploaded Files ({files.length})
-                </h3>
-             </div>
-             
-             {files.length > 0 && (
-                <button onClick={() => setFiles([])} className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1 font-medium bg-red-50 hover:bg-red-100 px-3 py-1.5 rounded-full transition-colors">
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Clear All
-                </button>
-             )}
+        <div className="flex-1 flex flex-col min-w-0 min-h-[280px] bg-[#F7F8F6] dark:bg-[#171B18] relative">
+          <div className="px-4 py-3 border-b border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#1F2420] flex justify-between items-center shrink-0 gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <FileText className="w-4 h-4 text-[#287653] dark:text-[#75B992] shrink-0" />
+              <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200 whitespace-nowrap">
+                Uploaded Files (<span className="font-mono tabular-nums">{files.length}</span>)
+              </h3>
+            </div>
+            
+            {files.length > 0 && (
+              <button onClick={() => setFiles([])} className="text-xs text-red-600 hover:text-red-700 flex items-center gap-1 font-medium bg-red-50 dark:bg-red-950/30 hover:bg-red-100 px-2.5 py-1.5 rounded-lg transition-colors whitespace-nowrap shrink-0">
+                <Trash2 className="w-3.5 h-3.5" />
+                Clear All
+              </button>
+            )}
           </div>
           
-          <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 custom-scrollbar">
             {files.length === 0 ? (
-               <div className="h-full flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 space-y-4">
-                  <div className="w-16 h-16 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center">
-                    <FileIcon className="w-8 h-8 text-zinc-400" />
-                  </div>
-                  <p>No files uploaded yet.</p>
-               </div>
+              <div className="h-full min-h-[180px] flex flex-col items-center justify-center text-zinc-500 dark:text-zinc-400 space-y-3">
+                <div className="w-14 h-14 rounded-2xl bg-[#F0F2EF] dark:bg-[#262D28] flex items-center justify-center">
+                  <FileIcon className="w-7 h-7 text-zinc-400" />
+                </div>
+                <p className="text-sm font-medium">No files uploaded yet.</p>
+              </div>
             ) : (
-               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 content-start">
-                  {files.map((file) => (
-                    <div key={file.id} className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 flex items-start gap-3 shadow-sm hover:shadow-md transition-shadow group relative">
-                       <div className="w-10 h-10 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center shrink-0">
-                          {file.category === 'PDF' && <FileText className="w-5 h-5 text-red-500" />}
-                          {file.category === 'Markdown' && <FileText className="w-5 h-5 text-blue-500" />}
-                          {file.category === 'HTML' && <Globe className="w-5 h-5 text-orange-500" />}
-                          {file.category === 'JSON' && <FileIcon className="w-5 h-5 text-yellow-500" />}
-                          {file.category === 'Text' && <FileText className="w-5 h-5 text-zinc-500" />}
-                          {file.category === 'Other' && <FileIcon className="w-5 h-5 text-zinc-500" />}
-                       </div>
-                       <div className="flex-1 min-w-0 pr-8">
-                          <h4 className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate" title={file.name}>
-                            {file.name}
-                          </h4>
-                          <div className="flex items-center gap-2 mt-1">
-                            <span className="text-xs bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 px-2 py-0.5 rounded-full font-medium">
-                              {file.category}
-                            </span>
-                            <span className="text-xs text-zinc-500 truncate">
-                              {(file.content.length).toLocaleString()} chars
-                            </span>
-                          </div>
-                       </div>
-                       <button 
-                         onClick={() => removeFile(file.id)}
-                         className="absolute top-3 right-3 p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg opacity-0 group-hover:opacity-100 transition-all"
-                       >
-                          <X className="w-4 h-4" />
-                       </button>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 content-start">
+                {files.map((file) => (
+                  <div key={file.id} className="bg-white dark:bg-[#1F2420] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl p-3.5 flex items-start gap-3 transition-colors group relative">
+                    <div className="w-9 h-9 rounded-lg bg-[#F0F2EF] dark:bg-[#262D28] flex items-center justify-center shrink-0">
+                      {file.category === 'PDF' && <FileText className="w-4 h-4 text-red-500" />}
+                      {file.category === 'Markdown' && <FileText className="w-4 h-4 text-[#287653]" />}
+                      {file.category === 'HTML' && <Globe className="w-4 h-4 text-orange-500" />}
+                      {file.category === 'JSON' && <FileIcon className="w-4 h-4 text-amber-500" />}
+                      {file.category === 'Text' && <FileText className="w-4 h-4 text-zinc-500" />}
+                      {file.category === 'Other' && <FileIcon className="w-4 h-4 text-zinc-500" />}
                     </div>
-                  ))}
-               </div>
+                    <div className="flex-1 min-w-0 pr-7">
+                      <h4 className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate" title={file.name}>
+                        {file.name}
+                      </h4>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-[11px] bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-400 px-2 py-0.5 rounded-md font-medium">
+                          {file.category}
+                        </span>
+                        <span className="text-[11px] font-mono tabular-nums text-zinc-500 truncate">
+                          {(file.content.length).toLocaleString()} chars
+                        </span>
+                      </div>
+                    </div>
+                    <button 
+                      onClick={() => removeFile(file.id)}
+                      className="absolute top-2.5 right-2.5 p-1.5 text-zinc-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-all"
+                      title="Remove file"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
           
           {files.length > 0 && (
-             <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-900/80 backdrop-blur-md shrink-0 flex flex-wrap gap-3">
-                <button
-                  onClick={() => downloadMarkdown(false)}
-                  disabled={isProcessing}
-                  className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-zinc-900 dark:bg-zinc-100 hover:bg-zinc-800 dark:hover:bg-white text-white dark:text-zinc-900 px-5 py-2.5 rounded-xl text-sm font-medium transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
-                >
-                  <Download className="w-4 h-4" />
-                  Merge as Single MD
-                </button>
-                <button
-                  onClick={() => downloadMarkdown(true)}
-                  disabled={isProcessing}
-                  className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-cyan-600 hover:bg-cyan-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
-                >
-                  <Layers className="w-4 h-4" />
-                  Merge Categorized MD
-                </button>
-                <button
-                  onClick={downloadPDF}
-                  disabled={isProcessing}
-                  className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-rose-600 hover:bg-rose-700 text-white px-5 py-2.5 rounded-xl text-sm font-medium transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none"
-                >
-                  <FileText className="w-4 h-4" />
-                  Merge as PDF
-                </button>
-             </div>
+            <div className="p-3.5 sm:p-4 border-t border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#1F2420] shrink-0 flex flex-wrap gap-2.5">
+              <button
+                onClick={() => downloadMarkdown(false)}
+                disabled={isProcessing}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-zinc-900 dark:bg-zinc-100 hover:opacity-90 text-white dark:text-zinc-900 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
+              >
+                <Download className="w-4 h-4" />
+                Single MD
+              </button>
+              <button
+                onClick={() => downloadMarkdown(true)}
+                disabled={isProcessing}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-[#287653] hover:bg-[#216345] text-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
+              >
+                <Layers className="w-4 h-4" />
+                Categorized MD
+              </button>
+              <button
+                onClick={downloadPDF}
+                disabled={isProcessing}
+                className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-[#F0F2EF] dark:bg-[#262D28] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 border border-[#DCE2DC] dark:border-[#3A443D] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none whitespace-nowrap"
+              >
+                <FileText className="w-4 h-4" />
+                Export PDF
+              </button>
+            </div>
           )}
         </div>
       </div>

@@ -130,7 +130,8 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
   };
 
   const [pageDataMap, setPageDataMap] = useState<Map<string, ParsedPageData>>(new Map());
-  const [resultsViewTab, setResultsViewTab] = useState<'urls' | 'sitemap' | 'entities' | 'graph'>('urls');
+  const [resultsViewTab, setResultsViewTab] = useState<'urls' | 'sitemap' | 'entities' | 'graph' | 'console'>('urls');
+  const [showDesktopConsole, setShowDesktopConsole] = useState(true);
   
   const [isCrawling, setIsCrawling] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
@@ -226,6 +227,15 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (eventSourceRef.current) {
+        eventSourceRef.current.close();
+        eventSourceRef.current = null;
+      }
+    };
   }, []);
 
   const handleExport = (format: 'csv' | 'json' | 'txt' | 'md') => {
@@ -1079,71 +1089,71 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
   );
 
   return (
-    <div className="flex flex-col h-auto md:h-full pb-16 md:pb-0 w-full bg-zinc-50 dark:bg-zinc-950 md:rounded-[24px] lg:rounded-[32px] md:shadow-2xl md:border border-zinc-200/50 dark:border-zinc-800/50 md:overflow-hidden relative">
+    <div className="flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#1F2420] rounded-2xl border border-[#DCE2DC] dark:border-[#3A443D] overflow-hidden relative">
 
-      {/* Sticky Android View Controller (Settings & Targets vs Live Results & Logs) */}
-      <div className="md:hidden sticky top-0 z-20 flex items-center p-1.5 bg-white/95 dark:bg-[#1F2420]/95 backdrop-blur-md border-b border-[#DCE2DC] dark:border-[#3A443D] gap-1 shrink-0">
+      {/* Compact Workspace Switcher for Mobile & Split-Pane (< 1024px) */}
+      <div className="lg:hidden flex items-center p-1.5 bg-[#F7F8F6] dark:bg-[#171B18] border-b border-[#DCE2DC] dark:border-[#3A443D] gap-1.5 shrink-0">
         <button
           type="button"
           onClick={() => setMobileTab('config')}
           className={cn(
-            "flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98]",
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap active:scale-[0.98]",
             mobileTab === 'config'
               ? "bg-[#287653] text-white shadow-xs"
-              : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              : "bg-white dark:bg-[#1F2420] text-zinc-600 dark:text-zinc-400 border border-[#DCE2DC] dark:border-[#3A443D] hover:text-zinc-900 dark:hover:text-zinc-200"
           )}
         >
-          <Settings className="w-4 h-4" />
-          <span>Config & Targets</span>
+          <Settings className="w-3.5 h-3.5 shrink-0" />
+          <span>Configure & Run</span>
         </button>
 
         <button
           type="button"
           onClick={() => setMobileTab('results')}
           className={cn(
-            "flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98]",
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap active:scale-[0.98]",
             mobileTab === 'results'
               ? "bg-[#287653] text-white shadow-xs"
-              : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              : "bg-white dark:bg-[#1F2420] text-zinc-600 dark:text-zinc-400 border border-[#DCE2DC] dark:border-[#3A443D] hover:text-zinc-900 dark:hover:text-zinc-200"
           )}
         >
-          <BarChart3 className="w-4 h-4" />
-          <span>Results & Logs</span>
+          <BarChart3 className="w-3.5 h-3.5 shrink-0" />
+          <span>Output & Console</span>
           {results.length > 0 && (
             <span className={cn(
-              "px-1.5 py-0.5 rounded-full text-[10px] font-mono",
-              mobileTab === 'results' ? "bg-white/20 text-white" : "bg-[#287653] text-white"
+              "px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums",
+              mobileTab === 'results' ? "bg-white/20 text-white" : "bg-[#287653]/15 text-[#287653] dark:text-[#75B992]"
             )}>
               {results.length}
             </span>
           )}
           {isCrawling && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
+            <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
           )}
         </button>
       </div>
 
-      <div className="flex flex-col md:flex-row flex-1 md:min-h-0 md:overflow-hidden">
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
         {/* Left Column: Configuration */}
         <div className={cn(
-          "w-full md:w-[380px] flex-none md:flex-1 flex-shrink-0 bg-white dark:bg-zinc-900 md:border-r border-zinc-200 dark:border-zinc-800 flex flex-col md:min-h-0",
-          mobileTab === 'config' ? 'flex' : 'hidden md:flex'
+          "w-full lg:w-[350px] xl:w-[380px] shrink-0 bg-white dark:bg-[#1F2420] lg:border-r border-[#DCE2DC] dark:border-[#3A443D] flex-col min-h-0",
+          mobileTab === 'config' ? 'flex flex-1 lg:flex-none' : 'hidden lg:flex'
         )}>
-          <div className="flex-1 md:overflow-y-auto p-5 md:p-6 space-y-6 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 custom-scrollbar">
             
-            {/* Quick Session Manager & Export Action Bar (Material Design 3 card style) */}
-            <div className="flex items-center justify-between p-2.5 bg-blue-50/70 dark:bg-blue-950/30 border border-blue-200/80 dark:border-blue-900/50 rounded-2xl">
-              <div className="flex items-center gap-2 pl-1">
-                <FolderOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
-                <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">Session & Data</span>
+            {/* Quick Session Manager & Export Action Bar */}
+            <div className="flex items-center justify-between gap-2 p-2.5 bg-[#F0F2EF] dark:bg-[#262D28] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl">
+              <div className="flex items-center gap-2 pl-1 min-w-0">
+                <FolderOpen className="w-4 h-4 text-[#287653] dark:text-[#75B992] shrink-0" />
+                <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">Session & Data</span>
               </div>
               <button
                 type="button"
                 onClick={() => setSessionManagerOpen(true)}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium shadow-sm transition-all hover:scale-[1.02] active:scale-[0.98]"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#287653] hover:bg-[#216345] text-white text-xs font-medium shadow-2xs transition-colors whitespace-nowrap shrink-0"
               >
-                <FolderOpen className="w-3.5 h-3.5" />
-                <span>Save / Load / Export</span>
+                <FolderOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Save / Load</span>
               </button>
             </div>
 
@@ -1668,73 +1678,20 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
               </button>
             )}
 
-            {/* Visual Progress Bar (Left Column) - Honest Telemetry */}
-            {(isCrawling || crawlDone) && (
-              <div className="mt-3 p-3.5 bg-[#F0F2EF] dark:bg-[#262D28] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl space-y-2.5 shadow-2xs">
-                <div className="flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5 font-semibold text-zinc-900 dark:text-zinc-100">
-                    {isCrawling ? (
-                      <>
-                        <Loader2 className="w-3.5 h-3.5 text-[#287653] dark:text-[#75B992] animate-spin" />
-                        <span>Crawling in progress...</span>
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                        <span>Crawl Completed</span>
-                      </>
-                    )}
-                  </div>
-                  <span className="font-bold text-zinc-800 dark:text-zinc-200 px-2 py-0.5 rounded bg-white dark:bg-[#1F2420] border border-[#DCE2DC] dark:border-[#3A443D] text-[11px] font-mono tabular-nums">
-                    {crawlDone ? "100%" : `${Math.min(99, Math.round((stats.pagesCrawled / Math.max(1, (batchTotalTargets || 1) * (Number(maxPages) || 50))) * 100))}%`}
-                  </span>
-                </div>
-
-                {/* Progress Track */}
-                <div className="h-2 w-full bg-zinc-200 dark:bg-zinc-700 rounded-full overflow-hidden p-0.5">
-                  <div 
-                    className={cn(
-                      "h-full rounded-full transition-all duration-300",
-                      crawlDone 
-                        ? "bg-[#287653] dark:bg-[#75B992]" 
-                        : "bg-[#287653] dark:bg-[#75B992] opacity-80"
-                    )}
-                    style={{ width: `${crawlDone ? 100 : Math.min(99, Math.round((stats.pagesCrawled / Math.max(1, (batchTotalTargets || 1) * (Number(maxPages) || 50))) * 100))}%` }}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between text-[11px] text-zinc-600 dark:text-zinc-400 font-medium">
-                  <span className="font-mono tabular-nums">
-                    {stats.pagesCrawled} crawled / {(batchTotalTargets || 1) * (Number(maxPages) || 50)} cap · Queue: {stats.queueLength}
-                    {batchTotalTargets > 1 && ` (URL ${batchTargetIndex}/${batchTotalTargets})`}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    {terminalReason && (
-                      <span className={cn(
-                        "px-1.5 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider",
-                        terminalReason === 'queue_exhausted' ? "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300" :
-                        terminalReason === 'max_pages_reached' ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300" :
-                        terminalReason === 'stopped' ? "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300" :
-                        "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
-                      )}>
-                        {terminalReason.replace(/_/g, ' ')}
-                      </span>
-                    )}
-                    {crawlElapsedSeconds > 0 && (
-                      <span className="font-mono tabular-nums">
-                        {Math.floor(crawlElapsedSeconds / 60)}:{(crawlElapsedSeconds % 60).toString().padStart(2, '0')}s
-                        {stats.pagesCrawled > 0 && ` (${(stats.pagesCrawled / Math.max(1, crawlElapsedSeconds)).toFixed(1)}/s)`}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {stats.currentUrl && isCrawling && (
-                  <div className="text-[10px] text-zinc-500 dark:text-zinc-400 truncate font-mono bg-white/80 dark:bg-zinc-900/80 px-2 py-1 rounded-lg border border-blue-100 dark:border-zinc-800">
-                    <span className="text-blue-500 font-semibold mr-1">URL:</span>
-                    {stats.currentUrl}
-                  </div>
-                )}
+            {/* Compact inline progress indicator on smaller screens when crawling */}
+            {isCrawling && (
+              <div className="lg:hidden mt-2.5 flex items-center justify-between text-xs text-zinc-600 dark:text-zinc-300 bg-[#F0F2EF] dark:bg-[#262D28] px-3 py-2 rounded-xl border border-[#DCE2DC] dark:border-[#3A443D]">
+                <span className="flex items-center gap-1.5 font-medium truncate">
+                  <Loader2 className="w-3.5 h-3.5 text-[#287653] dark:text-[#75B992] animate-spin shrink-0" />
+                  <span className="truncate">{stats.pagesCrawled} crawled · Queue {stats.queueLength}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('results')}
+                  className="text-[#287653] dark:text-[#75B992] font-semibold underline shrink-0 ml-2"
+                >
+                  View Output
+                </button>
               </div>
             )}
           </div>
@@ -1742,21 +1699,21 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
 
         {/* Right Column: Output & Monitoring */}
         <div className={cn(
-          "flex-1 flex flex-col bg-zinc-50 dark:bg-zinc-950 overflow-hidden",
-          mobileTab === 'results' ? 'flex' : 'hidden md:flex'
+          "flex-1 flex-col bg-[#F7F8F6] dark:bg-[#171B18] min-w-0 min-h-0 overflow-hidden",
+          mobileTab === 'results' ? 'flex' : 'hidden lg:flex'
         )}>
           
           {/* Session Title & Cloud Sync Header */}
-          <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+          <div className="bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] px-3 sm:px-4 py-2 flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 flex-1 min-w-0">
               {isEditingTitle ? (
-                <div className="flex items-center gap-2 flex-1 max-w-md">
+                <div className="flex items-center gap-1.5 flex-1 max-w-md">
                   <input
                     type="text"
                     value={sessionTitle}
                     onChange={(e) => setSessionTitle(e.target.value)}
                     placeholder="Session title..."
-                    className="bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 text-sm rounded border border-zinc-300 dark:border-zinc-700 w-full focus:outline-none focus:ring-1 focus:ring-blue-500"
+                    className="bg-[#F0F2EF] dark:bg-[#262D28] px-2.5 py-1 text-xs sm:text-sm rounded-lg border border-[#DCE2DC] dark:border-[#3A443D] w-full focus:outline-none focus:ring-1 focus:ring-[#287653]"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') handleRenameSession();
                       if (e.key === 'Escape') { setIsEditingTitle(false); setSessionTitle(session?.title || ''); }
@@ -1767,12 +1724,12 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
                   <button onClick={() => { setIsEditingTitle(false); setSessionTitle(session?.title || ''); }} className="p-1 text-zinc-400 hover:text-zinc-600" title="Cancel"><X className="w-4 h-4" /></button>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 min-w-0 group">
-                  <span className="font-semibold text-sm text-zinc-800 dark:text-zinc-200 truncate">
+                <div className="flex items-center gap-1.5 min-w-0 group">
+                  <span className="font-semibold text-xs sm:text-sm text-zinc-900 dark:text-zinc-100 truncate">
                     {sessionTitle || (url ? `Crawl: ${extractSafeHostname(url, 'Active Crawl Workspace')}` : 'Active Crawl Workspace')}
                   </span>
                   {session?.id && (
-                    <button onClick={() => setIsEditingTitle(true)} className="opacity-60 hover:opacity-100 p-1 text-zinc-400 hover:text-zinc-600 transition-opacity" title="Rename Session">
+                    <button onClick={() => setIsEditingTitle(true)} className="opacity-60 hover:opacity-100 p-1 text-zinc-400 hover:text-zinc-600 transition-opacity shrink-0" title="Rename Session">
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -1780,203 +1737,202 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
               )}
             </div>
 
-            <div className="flex items-center gap-2 text-xs font-medium text-zinc-500 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-xs font-medium text-zinc-500 shrink-0">
               <button
                 type="button"
                 onClick={() => setNotesModalOpen(true)}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors shadow-xs"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#262D28] text-zinc-700 dark:text-zinc-300 hover:bg-[#F0F2EF] dark:hover:bg-[#3A443D]/40 transition-colors whitespace-nowrap"
                 title="Session Rich-Text Notes"
               >
                 <FileText className={cn("w-3.5 h-3.5", session?.notes ? "text-amber-500" : "text-zinc-400")} />
-                <span>Notes</span>
-                {session?.notes && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />}
+                <span className="hidden sm:inline">Notes</span>
               </button>
               <button
                 type="button"
                 onClick={() => setSessionManagerOpen(true)}
-                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 transition-colors shadow-xs"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#262D28] text-zinc-700 dark:text-zinc-300 hover:bg-[#F0F2EF] dark:hover:bg-[#3A443D]/40 transition-colors whitespace-nowrap"
                 title="Manage Sessions and Export"
               >
-                <FolderOpen className="w-3.5 h-3.5 text-blue-500" />
-                <span>Sessions & Export</span>
+                <FolderOpen className="w-3.5 h-3.5 text-[#287653] dark:text-[#75B992]" />
+                <span>Sessions</span>
               </button>
-              {saveStatus === 'saving' && <span className="flex items-center gap-1 text-blue-500"><Loader2 className="w-3 h-3 animate-spin" /> Syncing</span>}
-              {saveStatus === 'saved' && <span className="flex items-center gap-1 text-emerald-500"><Cloud className="w-3 h-3" /> Saved</span>}
-              {saveStatus === 'error' && <span className="flex items-center gap-1 text-red-500"><CloudOff className="w-3 h-3" /> Sync Failed</span>}
-              {saveStatus === 'idle' && <span className="flex items-center gap-1 text-zinc-400"><Cloud className="w-3 h-3" /> Cloud Synced</span>}
+              <span className="hidden md:inline-flex items-center gap-1 text-[11px] whitespace-nowrap" title="Cloud Sync Status">
+                {saveStatus === 'saving' && <><Loader2 className="w-3 h-3 animate-spin text-blue-500" /> <span className="text-blue-500">Syncing</span></>}
+                {saveStatus === 'saved' && <><Cloud className="w-3 h-3 text-emerald-500" /> <span className="text-emerald-500">Saved</span></>}
+                {saveStatus === 'error' && <><CloudOff className="w-3 h-3 text-red-500" /> <span className="text-red-500">Failed</span></>}
+                {saveStatus === 'idle' && <><Cloud className="w-3 h-3 text-zinc-400" /> <span className="hidden xl:inline text-zinc-400">Synced</span></>}
+              </span>
             </div>
           </div>
 
-          {/* Visual Progress Bar (Right Column - Real-time Progress Status Card) */}
+          {/* Unified Compact Telemetry & Progress Bar */}
           {(isCrawling || crawlDone) && (
-            <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/50 to-white dark:from-blue-950/40 dark:via-zinc-900 dark:to-zinc-900 border-b border-blue-200/80 dark:border-blue-900/50 p-3.5 md:p-4 shrink-0 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={cn(
-                    "w-9 h-9 rounded-xl flex items-center justify-center shrink-0 shadow-xs",
-                    isCrawling ? "bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400" : "bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400"
-                  )}>
-                    {isCrawling ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
-                        {isCrawling ? 'Crawling Target Stream' : 'Crawl Batch Finished'}
-                      </h4>
-                      {batchTotalTargets > 0 && (
-                        <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300">
-                          Target {batchTargetIndex} / {batchTotalTargets}
-                        </span>
-                      )}
-                    </div>
-                    {stats.currentUrl && isCrawling ? (
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate max-w-sm md:max-w-xl font-mono mt-0.5">
-                        Active URL: {stats.currentUrl}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
-                        {statusMessage}
-                      </p>
-                    )}
-                  </div>
+            <div className="bg-[#F0F2EF]/80 dark:bg-[#262D28]/70 border-b border-[#DCE2DC] dark:border-[#3A443D] px-3 sm:px-4 py-2.5 shrink-0 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  {isCrawling ? (
+                    <Loader2 className="w-3.5 h-3.5 text-[#287653] dark:text-[#75B992] animate-spin shrink-0" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#287653] dark:text-[#75B992] shrink-0" />
+                  )}
+                  <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    {isCrawling ? 'Crawling Target Stream' : 'Crawl Completed'}
+                    {batchTotalTargets > 1 && ` · Target ${batchTargetIndex}/${batchTotalTargets}`}
+                  </span>
+                  {terminalReason && !isCrawling && (
+                    <span className="hidden sm:inline text-[11px] font-mono text-zinc-500 dark:text-zinc-400">
+                      · {terminalReason.replace(/_/g, ' ')}
+                    </span>
+                  )}
                 </div>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="px-2 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 font-medium">
-                      {stats.pagesCrawled} / {(batchTotalTargets || 1) * (Number(maxPages) || 50)} pgs
+                <div className="flex items-center gap-3 font-mono tabular-nums text-[11px] shrink-0">
+                  {crawlElapsedSeconds > 0 && (
+                    <span className="text-zinc-500 dark:text-zinc-400">
+                      {Math.floor(crawlElapsedSeconds / 60)}:{(crawlElapsedSeconds % 60).toString().padStart(2, '0')}s
+                      {stats.pagesCrawled > 0 && ` (${(stats.pagesCrawled / Math.max(1, crawlElapsedSeconds)).toFixed(1)}/s)`}
                     </span>
-                    <span className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 font-medium flex items-center gap-1">
-                      <LinkIcon className="w-3 h-3 text-emerald-500" />
-                      <span>{stats.totalLinks} links</span>
-                    </span>
-                    {stats.errors > 0 && (
-                      <span className="px-2 py-1 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-700 dark:text-red-300 font-medium flex items-center gap-1">
-                        <AlertCircle className="w-3 h-3 text-red-500" />
-                        <span>{stats.errors}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="text-right pl-2 border-l border-zinc-200 dark:border-zinc-800">
-                    <span className="text-sm font-black text-blue-600 dark:text-blue-400">
-                      {Math.min(100, Math.round((stats.pagesCrawled / Math.max(1, (batchTotalTargets || 1) * (Number(maxPages) || 50))) * 100))}%
-                    </span>
-                    {crawlElapsedSeconds > 0 && (
-                      <div className="text-[10px] text-zinc-400">
-                        {Math.floor(crawlElapsedSeconds / 60)}:{(crawlElapsedSeconds % 60).toString().padStart(2, '0')}s
-                        {stats.pagesCrawled > 0 && ` (${(stats.pagesCrawled / Math.max(1, crawlElapsedSeconds)).toFixed(1)}/s)`}
-                      </div>
-                    )}
-                  </div>
+                  )}
+                  <span className="font-bold text-[#287653] dark:text-[#75B992]">
+                    {crawlDone ? '100%' : `${Math.min(99, Math.round((stats.pagesCrawled / Math.max(1, (batchTotalTargets || 1) * (Number(maxPages) || 50))) * 100))}%`}
+                  </span>
                 </div>
               </div>
 
-              {/* Real-time Visual Progress Track */}
-              <div className="w-full bg-blue-100 dark:bg-zinc-800 rounded-full h-2.5 overflow-hidden p-0.5 border border-blue-200/60 dark:border-zinc-700/60">
-                <div 
-                  className={cn(
-                    "bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 h-full rounded-full transition-all duration-300",
-                    isCrawling ? "animate-pulse" : ""
-                  )}
-                  style={{ width: `${Math.min(100, Math.max(isCrawling ? 3 : 0, Math.round((stats.pagesCrawled / Math.max(1, (batchTotalTargets || 1) * (Number(maxPages) || 50))) * 100)))}%` }}
+              <div className="w-full bg-zinc-200 dark:bg-zinc-700 rounded-full h-1.5 overflow-hidden">
+                <div
+                  className="bg-[#287653] dark:bg-[#75B992] h-full rounded-full transition-all duration-300"
+                  style={{ width: `${crawlDone ? 100 : Math.min(99, Math.max(isCrawling ? 3 : 0, Math.round((stats.pagesCrawled / Math.max(1, (batchTotalTargets || 1) * (Number(maxPages) || 50))) * 100)))}%` }}
                 />
               </div>
             </div>
           )}
 
           {/* Live Progress Stats */}
-          <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 p-3.5 grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 shrink-0">
-            <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Status</span>
-              <div className="flex items-center gap-1.5 mt-1">
-                {isCrawling ? <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" /> : <span className="w-2 h-2 rounded-full bg-zinc-400" />}
-                <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{statusMessage}</span>
-              </div>
+          <div className="bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] px-3 sm:px-4 py-2.5 grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-5 gap-3 shrink-0">
+            <div className="col-span-2 sm:col-span-4 xl:col-span-1 flex flex-col min-w-0">
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Status</span>
+              <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate mt-0.5" title={statusMessage}>
+                {statusMessage}
+              </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Pages Visited</span>
-              <span className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Pages Visited</span>
+              <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100 mt-0.5">
                 {stats.pagesCrawled} <span className="text-xs font-normal text-zinc-400">/ {maxPages}</span>
               </span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">In Queue</span>
-              <span className="text-lg font-semibold text-indigo-600 dark:text-indigo-400 mt-0.5">{stats.queueLength}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">In Queue</span>
+              <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-indigo-600 dark:text-indigo-400 mt-0.5">{stats.queueLength}</span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Links Found</span>
-              <span className="text-lg font-semibold text-blue-600 dark:text-blue-400 mt-0.5">{stats.totalLinks}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Links Found</span>
+              <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-[#287653] dark:text-[#75B992] mt-0.5">{stats.totalLinks}</span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Errors</span>
-              <span className="text-lg font-semibold text-red-600 dark:text-red-400 mt-0.5">{stats.errors}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Errors</span>
+              <span className="text-sm sm:text-base font-semibold font-mono tabular-nums text-red-600 dark:text-red-400 mt-0.5">{stats.errors}</span>
             </div>
           </div>
 
-          {/* Results View Switcher Tab Bar */}
-          <div className="bg-zinc-100/80 dark:bg-zinc-800/60 border-b border-zinc-200 dark:border-zinc-800 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-            <div className="flex items-center gap-1.5 bg-white dark:bg-zinc-900 p-1 rounded-xl border border-zinc-200 dark:border-zinc-700/60 text-xs">
+          {/* Results View Switcher Tab Bar (Single-line scrollable, zero text truncation) */}
+          <div className="bg-[#F0F2EF]/60 dark:bg-[#262D28]/40 border-b border-[#DCE2DC] dark:border-[#3A443D] px-3 py-1.5 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-1 overflow-x-auto no-scrollbar bg-white dark:bg-[#1F2420] p-1 rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] text-xs min-w-0">
               <button
                 type="button"
                 onClick={() => setResultsViewTab('urls')}
                 className={cn(
-                  "px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5",
+                  "px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0",
                   resultsViewTab === 'urls' 
-                    ? "bg-blue-600 text-white shadow-2xs" 
+                    ? "bg-[#287653] text-white shadow-2xs" 
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                 )}
               >
-                <LinkIcon className="w-3.5 h-3.5" />
-                URLs List ({results.length})
+                <LinkIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>URLs</span>
+                <span className="font-mono tabular-nums opacity-80">({results.length})</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setResultsViewTab('sitemap')}
                 className={cn(
-                  "px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5",
+                  "px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0",
                   resultsViewTab === 'sitemap' 
-                    ? "bg-blue-600 text-white shadow-2xs" 
+                    ? "bg-[#287653] text-white shadow-2xs" 
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                 )}
               >
-                <Layers className="w-3.5 h-3.5" />
-                Sitemap & Hierarchy
+                <Layers className="w-3.5 h-3.5 shrink-0" />
+                <span>Sitemap</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setResultsViewTab('entities')}
                 className={cn(
-                  "px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5",
+                  "px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0",
                   resultsViewTab === 'entities' 
-                    ? "bg-blue-600 text-white shadow-2xs" 
+                    ? "bg-[#287653] text-white shadow-2xs" 
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                 )}
               >
-                <Sparkles className="w-3.5 h-3.5" />
-                Entities & Metadata {pageDataMap.size > 0 && `(${pageDataMap.size})`}
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                <span>Entities{pageDataMap.size > 0 ? ` (${pageDataMap.size})` : ''}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setResultsViewTab('graph')}
                 className={cn(
-                  "px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5",
+                  "px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0",
                   resultsViewTab === 'graph' 
-                    ? "bg-blue-600 text-white shadow-2xs" 
+                    ? "bg-[#287653] text-white shadow-2xs" 
                     : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
                 )}
               >
-                <Network className="w-3.5 h-3.5" />
-                Link Network Graph
+                <Network className="w-3.5 h-3.5 shrink-0" />
+                <span>Graph</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setResultsViewTab('console')}
+                className={cn(
+                  "xl:hidden px-2.5 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1.5 whitespace-nowrap shrink-0",
+                  resultsViewTab === 'console' 
+                    ? "bg-[#287653] text-white shadow-2xs" 
+                    : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                )}
+              >
+                <Terminal className="w-3.5 h-3.5 shrink-0" />
+                <span>Console</span>
+                {logs.length > 0 && <span className="font-mono tabular-nums opacity-80">({logs.length})</span>}
               </button>
             </div>
+
+            {resultsViewTab === 'urls' && (
+              <button
+                type="button"
+                onClick={() => setShowDesktopConsole(prev => !prev)}
+                className={cn(
+                  "hidden xl:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors whitespace-nowrap shrink-0",
+                  showDesktopConsole
+                    ? "bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900 border-zinc-900 dark:border-zinc-100"
+                    : "bg-white dark:bg-[#1F2420] text-zinc-600 dark:text-zinc-300 border-[#DCE2DC] dark:border-[#3A443D] hover:bg-[#F0F2EF]"
+                )}
+                title={showDesktopConsole ? "Hide side console" : "Show side console"}
+              >
+                <Terminal className="w-3.5 h-3.5" />
+                <span>Console</span>
+                {logs.length > 0 && <span className="font-mono tabular-nums opacity-75">({logs.length})</span>}
+              </button>
+            )}
           </div>
 
           {resultsViewTab === 'sitemap' && (
-            <div className="flex-1 p-4 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
+            <div className="flex-1 p-3 sm:p-4 overflow-y-auto bg-[#F7F8F6] dark:bg-[#171B18]">
               <SitemapVisualizer 
                 results={results} 
                 initialUrl={url.split('\n')[0] || undefined} 
@@ -1985,7 +1941,7 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
           )}
 
           {resultsViewTab === 'entities' && (
-            <div className="flex-1 p-4 overflow-y-auto bg-zinc-50 dark:bg-zinc-950">
+            <div className="flex-1 p-3 sm:p-4 overflow-y-auto bg-[#F7F8F6] dark:bg-[#171B18]">
               <ContentEntitiesViewer 
                 pageDataMap={pageDataMap} 
                 results={results} 
@@ -1994,207 +1950,19 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
           )}
 
           {resultsViewTab === 'graph' && (
-            <div className="flex-1 overflow-hidden relative bg-white dark:bg-zinc-950">
+            <div className="flex-1 overflow-hidden relative bg-white dark:bg-[#171B18]">
               <CrawlVisualizer results={results} isCrawling={isCrawling} />
             </div>
           )}
 
-          {resultsViewTab === 'urls' && (
-          <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
-            {/* Links Results */}
-            <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-zinc-200 dark:border-zinc-800 overflow-hidden relative">
-              <div className="bg-zinc-100/50 dark:bg-zinc-900/50 px-4 py-2 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Extracted URLs</span>
-                  {results.length > 0 && (
-                    <span className="text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full">
-                      {results.length} Total
-                    </span>
-                  )}
-                </div>
-                
-                {results.length > 0 && (
-                  <div className="flex items-center gap-2">
-                    <button 
-                      onClick={selectAll}
-                      className="text-xs font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
-                    >
-                      {selectedUrls.size === results.length ? 'Deselect All' : `Select All (${results.length})`}
-                    </button>
-                    
-                    {selectedUrls.size > 0 && (
-                      <button 
-                        onClick={handleBulkDelete}
-                        className="p-1 text-red-500 hover:text-red-700 transition-colors"
-                        title="Delete Selected"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
-                    
-                    <div className="relative" ref={exportMenuRef}>
-                      <button 
-                        onClick={() => setShowExportMenu(!showExportMenu)}
-                        className="flex items-center gap-1 text-xs font-medium bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-2.5 py-1 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors"
-                        title="Export links"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        <span>{selectedUrls.size > 0 ? `Export (${selectedUrls.size})` : 'Export All'}</span>
-                        <ChevronDown className="w-3 h-3" />
-                      </button>
-                      {showExportMenu && (
-                        <div className="absolute right-0 top-full mt-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-xl py-1 z-50 min-w-[160px]">
-                          <div className="px-3 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider border-b border-zinc-100 dark:border-zinc-700">
-                            {selectedUrls.size > 0 ? `Exporting ${selectedUrls.size} URLs` : `Exporting All ${results.length} URLs`}
-                          </div>
-                          <button 
-                            onClick={() => handleExport('csv')}
-                            className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
-                          >
-                            Export as CSV (.csv)
-                          </button>
-                          <button 
-                            onClick={() => handleExport('json')}
-                            className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
-                          >
-                            Export as JSON (.json)
-                          </button>
-                          <button 
-                            onClick={() => handleExport('txt')}
-                            className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
-                          >
-                            Export as TXT (.txt)
-                          </button>
-                          <button 
-                            onClick={() => handleExport('md')}
-                            className="w-full text-left px-3 py-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-700 border-t border-zinc-100 dark:border-zinc-700"
-                          >
-                            Export as Markdown (.md)
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-              
-              <div className="flex-1 overflow-y-auto p-2 md:p-4">
-                {results.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600">
-                    <LinkIcon className="w-12 h-12 mb-3 opacity-20" />
-                    <p className="text-sm">Awaiting URLs...</p>
-                  </div>
-                ) : (
-                  <div className="space-y-6">
-                    {categorizedResults.internal.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between sticky top-0 bg-zinc-50/90 dark:bg-zinc-950/90 backdrop-blur py-2 z-10">
-                          <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Same Domain ({categorizedResults.internal.length})</h3>
-                          <button onClick={() => copyCategory(categorizedResults.internal, 'internal')} className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded-md transition-colors font-medium">
-                            {copiedCategory === 'internal' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                            {copiedCategory === 'internal' ? 'Copied' : 'Copy All'}
-                          </button>
-                        </div>
-                        <div className="space-y-1">
-                          {categorizedResults.internal.slice(0, visibleResultCount).map(renderResultItem)}
-                        </div>
-                      </div>
-                    )}
-                    
-                    {categorizedResults.subdomain.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between sticky top-0 bg-zinc-50/90 dark:bg-zinc-950/90 backdrop-blur py-2 z-10">
-                          <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">Subdomains ({categorizedResults.subdomain.length})</h3>
-                          <button onClick={() => copyCategory(categorizedResults.subdomain, 'subdomain')} className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded-md transition-colors font-medium">
-                            {copiedCategory === 'subdomain' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                            {copiedCategory === 'subdomain' ? 'Copied' : 'Copy All'}
-                          </button>
-                        </div>
-                        <div className="space-y-1">
-                          {categorizedResults.subdomain.slice(0, Math.max(0, visibleResultCount - categorizedResults.internal.length)).map(renderResultItem)}
-                        </div>
-                      </div>
-                    )}
-                    
-                    {categorizedResults.external.length > 0 && (
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between sticky top-0 bg-zinc-50/90 dark:bg-zinc-950/90 backdrop-blur py-2 z-10">
-                          <h3 className="text-sm font-semibold text-zinc-800 dark:text-zinc-200">External Links ({categorizedResults.external.length})</h3>
-                          <button onClick={() => copyCategory(categorizedResults.external, 'external')} className="flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 bg-blue-50 dark:bg-blue-900/30 px-2.5 py-1 rounded-md transition-colors font-medium">
-                            {copiedCategory === 'external' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                            {copiedCategory === 'external' ? 'Copied' : 'Copy All'}
-                          </button>
-                        </div>
-                        <div className="space-y-1">
-                          {categorizedResults.external.slice(0, Math.max(0, visibleResultCount - categorizedResults.internal.length - categorizedResults.subdomain.length)).map(renderResultItem)}
-                        </div>
-                      </div>
-                    )}
-                    
-                    {results.length > visibleResultCount && (
-                      <div className="flex items-center justify-center gap-4 py-4 mt-6 border-t border-zinc-200 dark:border-zinc-800/50">
-                        <span className="text-sm text-zinc-500 font-medium">Showing {visibleResultCount} of {results.length}</span>
-                        <button 
-                          onClick={() => setVisibleResultCount(p => p + 200)}
-                          className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-medium rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-sm"
-                        >
-                          Load More
-                        </button>
-                        <button 
-                          onClick={() => setVisibleResultCount(results.length)}
-                          className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-medium rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-sm"
-                        >
-                          Expand All
-                        </button>
-                      </div>
-                    )}
-
-                    <div ref={resultsEndRef} />
-                  </div>
-                )}
-              </div>
-
-              {/* Sticky Mobile Bottom Action Bar over Crawl Results */}
-              {results.length > 0 && (
-                <div className="sticky bottom-0 left-0 right-0 p-3 bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border-t border-zinc-200/90 dark:border-zinc-800 z-20 flex items-center gap-2 pb-safe shadow-[0_-4px_16px_rgba(0,0,0,0.06)]">
-                  <button
-                    onClick={handleCopyCleanUrls}
-                    className="flex-1 min-h-[48px] bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-md active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-xs sm:text-sm"
-                    title="1-Tap Copy all clean deduplicated URLs to Android clipboard"
-                  >
-                    {copiedCleanUrls ? <CheckCircle2 className="w-4 h-4 text-emerald-300" /> : <Copy className="w-4 h-4" />}
-                    <span>{copiedCleanUrls ? `Copied ${results.length} URLs!` : `Copy Clean URLs (${results.length})`}</span>
-                  </button>
-
-                  <button
-                    onClick={downloadCleanTxt}
-                    className="min-h-[48px] px-3.5 bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 font-semibold rounded-xl border border-emerald-200 dark:border-emerald-800/60 text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all shrink-0"
-                    title="Download pure clean URLs (.txt)"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>.TXT</span>
-                  </button>
-
-                  <button
-                    onClick={removeDuplicates}
-                    className="min-h-[48px] px-3 bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 font-medium rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all shrink-0"
-                    title="Deduplicate URLs"
-                  >
-                    <Layers className="w-4 h-4 text-purple-500" />
-                    <span className="hidden sm:inline">Dedup</span>
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Terminal / Live Logs */}
-            <div className="h-56 md:h-auto md:w-[320px] flex-shrink-0 flex flex-col bg-zinc-950 text-zinc-300 font-mono text-xs relative border-t md:border-t-0 md:border-l border-zinc-800">
+          {resultsViewTab === 'console' && (
+            <div className="flex-1 flex flex-col bg-zinc-950 text-zinc-300 font-mono text-xs overflow-hidden">
               <div className="bg-zinc-900 px-3 py-2 flex items-center justify-between border-b border-zinc-800 shrink-0">
                 <div className="flex items-center gap-2">
                   <Terminal className="w-3.5 h-3.5 text-zinc-400" />
                   <span className="font-semibold text-zinc-300 text-xs">Live Console</span>
                   {logs.length > 0 && (
-                    <span className="text-[10px] bg-zinc-800 text-zinc-400 px-1.5 py-0.2 rounded">
+                    <span className="text-[10px] bg-zinc-800 text-zinc-400 px-1.5 py-0.2 rounded font-mono tabular-nums">
                       {logs.length}
                     </span>
                   )}
@@ -2212,7 +1980,7 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
               </div>
               <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar" onScroll={handleLogsScroll} ref={logsContainerRef}>
                 {logs.length === 0 ? (
-                  <div className="text-zinc-600 italic py-4 text-center">System ready. Waiting for task...</div>
+                  <div className="text-zinc-500 italic py-6 text-center">System ready. Waiting for task...</div>
                 ) : (
                   logs.map((log, i) => {
                     const msg = log.message;
@@ -2243,34 +2011,258 @@ export default function Crawler({ session, userId, allSessions = [], onSelectSes
                 <div ref={logsEndRef} />
               </div>
             </div>
+          )}
+
+          {resultsViewTab === 'urls' && (
+          <div className="flex-1 flex flex-col xl:flex-row min-h-0 overflow-hidden">
+            {/* Links Results */}
+            <div className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden relative">
+              <div className="bg-[#F0F2EF]/60 dark:bg-[#1F2420] px-3 sm:px-4 py-2 border-b border-[#DCE2DC] dark:border-[#3A443D] flex flex-wrap justify-between items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">Extracted URLs</span>
+                  {results.length > 0 && (
+                    <span className="text-xs font-mono tabular-nums text-[#287653] dark:text-[#75B992]">
+                      · {results.length} total
+                    </span>
+                  )}
+                </div>
+                
+                {results.length > 0 && (
+                  <div className="flex items-center gap-2">
+                    <button 
+                      onClick={selectAll}
+                      className="text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white whitespace-nowrap"
+                    >
+                      {selectedUrls.size === results.length ? 'Deselect All' : `Select All (${results.length})`}
+                    </button>
+                    
+                    {selectedUrls.size > 0 && (
+                      <button 
+                        onClick={handleBulkDelete}
+                        className="p-1 text-red-500 hover:text-red-700 transition-colors"
+                        title="Delete Selected"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                    
+                    <div className="relative" ref={exportMenuRef}>
+                      <button 
+                        onClick={() => setShowExportMenu(!showExportMenu)}
+                        className="flex items-center gap-1 text-xs font-medium bg-[#287653]/10 text-[#287653] dark:text-[#75B992] px-2.5 py-1 rounded-lg hover:bg-[#287653]/20 transition-colors whitespace-nowrap"
+                        title="Export links"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>{selectedUrls.size > 0 ? `Export (${selectedUrls.size})` : 'Export'}</span>
+                        <ChevronDown className="w-3 h-3" />
+                      </button>
+                      {showExportMenu && (
+                        <div className="absolute right-0 top-full mt-1 bg-white dark:bg-[#1F2420] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl shadow-xl py-1 z-50 min-w-[160px]">
+                          <div className="px-3 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider border-b border-zinc-100 dark:border-zinc-800">
+                            {selectedUrls.size > 0 ? `Exporting ${selectedUrls.size} URLs` : `Exporting All ${results.length} URLs`}
+                          </div>
+                          <button 
+                            onClick={() => handleExport('csv')}
+                            className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]"
+                          >
+                            Export as CSV (.csv)
+                          </button>
+                          <button 
+                            onClick={() => handleExport('json')}
+                            className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]"
+                          >
+                            Export as JSON (.json)
+                          </button>
+                          <button 
+                            onClick={() => handleExport('txt')}
+                            className="w-full text-left px-3 py-1.5 text-xs text-zinc-700 dark:text-zinc-300 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]"
+                          >
+                            Export as TXT (.txt)
+                          </button>
+                          <button 
+                            onClick={() => handleExport('md')}
+                            className="w-full text-left px-3 py-1.5 text-xs font-medium text-[#287653] dark:text-[#75B992] hover:bg-[#F0F2EF] dark:hover:bg-[#262D28] border-t border-zinc-100 dark:border-zinc-800"
+                          >
+                            Export as Markdown (.md)
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex-1 overflow-y-auto p-3 sm:p-4 custom-scrollbar">
+                {results.length === 0 ? (
+                  <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500">
+                    <LinkIcon className="w-10 h-10 mb-2.5 opacity-25" />
+                    <p className="text-sm font-medium">Awaiting URLs...</p>
+                    <p className="text-xs opacity-75 mt-1">Enter a target URL and click Start Crawl</p>
+                  </div>
+                ) : (
+                  <div className="space-y-6">
+                    {categorizedResults.internal.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between sticky top-0 bg-[#F7F8F6]/95 dark:bg-[#171B18]/95 backdrop-blur py-1.5 z-10">
+                          <h3 className="text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200">Same Domain ({categorizedResults.internal.length})</h3>
+                          <button onClick={() => copyCategory(categorizedResults.internal, 'internal')} className="flex items-center gap-1.5 text-xs text-[#287653] dark:text-[#75B992] bg-[#287653]/10 hover:bg-[#287653]/20 px-2.5 py-1 rounded-md transition-colors font-medium">
+                            {copiedCategory === 'internal' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedCategory === 'internal' ? 'Copied' : 'Copy All'}
+                          </button>
+                        </div>
+                        <div className="space-y-1">
+                          {categorizedResults.internal.slice(0, visibleResultCount).map(renderResultItem)}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {categorizedResults.subdomain.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between sticky top-0 bg-[#F7F8F6]/95 dark:bg-[#171B18]/95 backdrop-blur py-1.5 z-10">
+                          <h3 className="text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200">Subdomains ({categorizedResults.subdomain.length})</h3>
+                          <button onClick={() => copyCategory(categorizedResults.subdomain, 'subdomain')} className="flex items-center gap-1.5 text-xs text-[#287653] dark:text-[#75B992] bg-[#287653]/10 hover:bg-[#287653]/20 px-2.5 py-1 rounded-md transition-colors font-medium">
+                            {copiedCategory === 'subdomain' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedCategory === 'subdomain' ? 'Copied' : 'Copy All'}
+                          </button>
+                        </div>
+                        <div className="space-y-1">
+                          {categorizedResults.subdomain.slice(0, Math.max(0, visibleResultCount - categorizedResults.internal.length)).map(renderResultItem)}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {categorizedResults.external.length > 0 && (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between sticky top-0 bg-[#F7F8F6]/95 dark:bg-[#171B18]/95 backdrop-blur py-1.5 z-10">
+                          <h3 className="text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200">External Links ({categorizedResults.external.length})</h3>
+                          <button onClick={() => copyCategory(categorizedResults.external, 'external')} className="flex items-center gap-1.5 text-xs text-[#287653] dark:text-[#75B992] bg-[#287653]/10 hover:bg-[#287653]/20 px-2.5 py-1 rounded-md transition-colors font-medium">
+                            {copiedCategory === 'external' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copiedCategory === 'external' ? 'Copied' : 'Copy All'}
+                          </button>
+                        </div>
+                        <div className="space-y-1">
+                          {categorizedResults.external.slice(0, Math.max(0, visibleResultCount - categorizedResults.internal.length - categorizedResults.subdomain.length)).map(renderResultItem)}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {results.length > visibleResultCount && (
+                      <div className="flex flex-wrap items-center justify-center gap-3 py-4 mt-4 border-t border-[#DCE2DC] dark:border-[#3A443D]">
+                        <span className="text-xs text-zinc-500 font-mono tabular-nums">Showing {visibleResultCount} of {results.length}</span>
+                        <button 
+                          onClick={() => setVisibleResultCount(p => p + 200)}
+                          className="px-3 py-1.5 bg-[#287653]/10 text-[#287653] dark:text-[#75B992] font-medium rounded-lg hover:bg-[#287653]/20 transition-colors text-xs"
+                        >
+                          Load More
+                        </button>
+                        <button 
+                          onClick={() => setVisibleResultCount(results.length)}
+                          className="px-3 py-1.5 bg-[#287653]/10 text-[#287653] dark:text-[#75B992] font-medium rounded-lg hover:bg-[#287653]/20 transition-colors text-xs"
+                        >
+                          Expand All
+                        </button>
+                      </div>
+                    )}
+
+                    <div ref={resultsEndRef} />
+                  </div>
+                )}
+              </div>
+
+              {/* Clean Results Footer Bar */}
+              {results.length > 0 && (
+                <div className="p-2.5 sm:p-3 bg-white dark:bg-[#1F2420] border-t border-[#DCE2DC] dark:border-[#3A443D] z-10 flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={handleCopyCleanUrls}
+                    className="flex-1 min-h-[40px] bg-[#287653] hover:bg-[#216345] text-white font-semibold px-3 py-2 rounded-xl shadow-xs active:scale-[0.98] transition-all flex items-center justify-center gap-2 text-xs sm:text-sm whitespace-nowrap"
+                    title="Copy all clean deduplicated URLs to clipboard"
+                  >
+                    {copiedCleanUrls ? <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" /> : <Copy className="w-4 h-4 shrink-0" />}
+                    <span>{copiedCleanUrls ? `Copied ${results.length} URLs` : `Copy Clean URLs (${results.length})`}</span>
+                  </button>
+
+                  <button
+                    onClick={downloadCleanTxt}
+                    className="min-h-[40px] px-3 bg-[#F0F2EF] hover:bg-[#DCE2DC]/60 dark:bg-[#262D28] dark:hover:bg-[#3A443D] text-zinc-800 dark:text-zinc-200 font-semibold rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all shrink-0 whitespace-nowrap"
+                    title="Download pure clean URLs (.txt)"
+                  >
+                    <Download className="w-4 h-4 shrink-0" />
+                    <span>.TXT</span>
+                  </button>
+
+                  <button
+                    onClick={removeDuplicates}
+                    className="min-h-[40px] px-3 bg-[#F0F2EF] hover:bg-[#DCE2DC]/60 dark:bg-[#262D28] dark:hover:bg-[#3A443D] text-zinc-700 dark:text-zinc-300 font-medium rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] text-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition-all shrink-0 whitespace-nowrap"
+                    title="Deduplicate URLs"
+                  >
+                    <Layers className="w-4 h-4 text-[#287653] dark:text-[#75B992] shrink-0" />
+                    <span className="hidden sm:inline">Dedup</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* Desktop Side Live Console (Toggleable on xl+) */}
+            {showDesktopConsole && (
+              <div className="hidden xl:flex w-[300px] 2xl:w-[340px] shrink-0 flex-col bg-zinc-950 text-zinc-300 font-mono text-xs border-l border-zinc-800">
+                <div className="bg-zinc-900 px-3 py-2 flex items-center justify-between border-b border-zinc-800 shrink-0">
+                  <div className="flex items-center gap-2">
+                    <Terminal className="w-3.5 h-3.5 text-zinc-400" />
+                    <span className="font-semibold text-zinc-300 text-xs">Live Console</span>
+                    {logs.length > 0 && (
+                      <span className="text-[10px] bg-zinc-800 text-zinc-400 px-1.5 py-0.2 rounded font-mono tabular-nums">
+                        {logs.length}
+                      </span>
+                    )}
+                  </div>
+                  {logs.length > 0 && (
+                    <button
+                      onClick={() => setLogs([])}
+                      className="p-1 text-zinc-500 hover:text-zinc-300 transition-colors text-[10px] flex items-center gap-1"
+                      title="Clear live console"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      <span>Clear</span>
+                    </button>
+                  )}
+                </div>
+                <div className="flex-1 overflow-y-auto p-3 space-y-1 custom-scrollbar" onScroll={handleLogsScroll} ref={logsContainerRef}>
+                  {logs.length === 0 ? (
+                    <div className="text-zinc-500 italic py-4 text-center">System ready. Waiting for task...</div>
+                  ) : (
+                    logs.map((log, i) => {
+                      const msg = log.message;
+                      const lower = msg.toLowerCase();
+                      let color = 'text-zinc-300';
+                      if (lower.includes('error') || lower.includes('fail') || lower.includes('fatal') || msg.includes('404') || msg.includes('500')) {
+                        color = 'text-red-400 font-semibold';
+                      } else if (msg.startsWith('[ACCEPT') || lower.includes('finished') || lower.includes('success')) {
+                        color = 'text-emerald-400 font-medium';
+                      } else if (msg.startsWith('[SKIP')) {
+                        color = 'text-amber-300/80';
+                      } else if (msg.startsWith('[QUEUED') || msg.startsWith('[HTTP') || msg.startsWith('[FETCH')) {
+                        color = 'text-sky-300';
+                      } else if (msg.includes('Starting crawl') || msg.includes('Initialization started')) {
+                        color = 'text-blue-400 font-semibold';
+                      }
+
+                      return (
+                        <div key={i} className="flex items-start gap-1.5 leading-relaxed break-all font-mono text-[11px]">
+                          <span className="text-zinc-600 shrink-0 select-none">[{log.time}]</span>
+                          <span className={color}>
+                            {msg}
+                          </span>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={logsEndRef} />
+                </div>
+              </div>
+            )}
           </div>
           )}
         </div>
-      </div>
-      
-      {/* Mobile Bottom Navigation with Android Gesture Inset Safety */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 flex border-t border-zinc-200 dark:border-zinc-800 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md z-50 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] pb-safe">
-        <button 
-          onClick={() => setMobileTab('config')}
-          className={cn("flex-1 min-h-[48px] py-2 flex flex-col items-center justify-center gap-0.5 transition-colors", mobileTab === 'config' ? "text-blue-600 dark:text-blue-400" : "text-zinc-500 dark:text-zinc-400")}
-        >
-          <Settings className="w-5 h-5" />
-          <span className="text-[10px] font-semibold uppercase tracking-wider">Config</span>
-        </button>
-        <button 
-          onClick={() => setSessionManagerOpen(true)}
-          className="flex-1 min-h-[48px] py-2 flex flex-col items-center justify-center gap-0.5 transition-colors text-zinc-500 dark:text-zinc-400 hover:text-blue-600 dark:hover:text-blue-400"
-        >
-          <FolderOpen className="w-5 h-5" />
-          <span className="text-[10px] font-semibold uppercase tracking-wider">Sessions</span>
-        </button>
-        <button 
-          onClick={() => setMobileTab('results')}
-          className={cn("flex-1 min-h-[48px] py-2 flex flex-col items-center justify-center gap-0.5 transition-colors", mobileTab === 'results' ? "text-blue-600 dark:text-blue-400" : "text-zinc-500 dark:text-zinc-400")}
-        >
-          <FileText className="w-5 h-5" />
-          <span className="text-[10px] font-semibold uppercase tracking-wider">Results</span>
-        </button>
       </div>
 
       {/* Crawler Session Manager Modal for Android UI/UX */}

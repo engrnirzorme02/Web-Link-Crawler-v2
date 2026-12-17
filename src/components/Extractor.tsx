@@ -1,5 +1,5 @@
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
-import { CheckCircle2, ChevronDown, ChevronUp, Copy, Download, FileText, Layers, Link as LinkIcon, Trash2, Upload } from 'lucide-react';
+import { CheckCircle2, Copy, Download, FileText, Layers, Link as LinkIcon, Trash2, Upload } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import { Session, db } from '../lib/firebase';
 import { cleanAndSanitizeUrl, cn, extractCleanUrlsFromText, truncateForFirestore } from '../lib/utils';
@@ -14,7 +14,7 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
   const [input, setInput] = useState('');
   const [results, setResults] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
-  const [resultsExpanded, setResultsExpanded] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'input' | 'results'>('input');
   const [selectedUrls, setSelectedUrls] = useState<Set<string>>(new Set());
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
@@ -212,6 +212,7 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
     
     setInput(''); // Clear input after extraction
     setAttachedFiles([]); // Clear attached files
+    setMobileTab('results');
   };
 
   const copyAll = () => {
@@ -288,94 +289,130 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
   };
 
   return (
-    <div className="flex flex-col h-auto md:h-full pb-6 md:pb-0 w-full bg-zinc-50 dark:bg-zinc-950 md:rounded-[24px] lg:rounded-[32px] md:shadow-2xl md:border border-zinc-200/50 dark:border-zinc-800/50 md:overflow-hidden relative">
-      <div className="flex flex-col md:flex-row flex-1 min-h-0 md:overflow-hidden">
-        {/* Left: Input */}
-        <div className="w-full md:w-1/2 flex flex-col border-b md:border-b-0 md:border-r border-zinc-200 dark:border-zinc-800 shrink-0 md:h-full">
-           <div className="p-4 flex flex-col min-h-[300px] md:h-full">
-             <div className="flex items-center justify-between mb-2">
-               <label className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Input Text / Content</label>
-               <label className="cursor-pointer flex items-center gap-1.5 text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 font-medium">
-                 <Upload className="w-4 h-4" />
-                 <span>Upload File(s)</span>
-                 <input 
-                   type="file" 
-                   multiple 
-                   className="hidden" 
-                   onChange={handleFileUpload} 
-                 />
-               </label>
-             </div>
-             <div className="flex-1 flex flex-col gap-2 min-h-[150px]">
-               <textarea 
-                 value={input}
-                 onChange={(e) => setInput(e.target.value)}
-                 placeholder="Paste any text, code, or content here to extract URLs..."
-                 className="flex-1 w-full bg-white dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-xl p-4 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all resize-none custom-scrollbar min-h-[100px]"
-               />
-               
-               {attachedFiles.length > 0 && (
-                 <div className="flex flex-wrap gap-2 mt-2">
-                   {attachedFiles.map((file, index) => (
-                     <div key={index} className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 px-3 py-1.5 rounded-lg">
-                       <FileText className="w-4 h-4 text-zinc-500" />
-                       <span className="text-xs text-zinc-700 dark:text-zinc-300 max-w-[150px] truncate">{file.name}</span>
-                       <button 
-                         onClick={() => removeFile(index)}
-                         className="text-zinc-400 hover:text-red-500 transition-colors ml-1"
-                       >
-                         <Trash2 className="w-3.5 h-3.5" />
-                       </button>
-                     </div>
-                   ))}
-                 </div>
-               )}
-             </div>
+    <div className="flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#1F2420] rounded-2xl border border-[#DCE2DC] dark:border-[#3A443D] overflow-hidden relative">
+      {/* Mobile / Tablet Switcher (< 1024px) */}
+      <div className="lg:hidden flex items-center p-1.5 bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobileTab('input')}
+          className={cn(
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap px-3",
+            mobileTab === 'input'
+              ? "bg-[#287653] text-white shadow-xs"
+              : "bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-300"
+          )}
+        >
+          <FileText className="w-4 h-4 shrink-0" />
+          <span>Input Content</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('results')}
+          className={cn(
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap px-3",
+            mobileTab === 'results'
+              ? "bg-[#287653] text-white shadow-xs"
+              : "bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-300"
+          )}
+        >
+          <LinkIcon className="w-4 h-4 shrink-0" />
+          <span>Unique URLs</span>
+          {results.length > 0 && (
+            <span className={cn(
+              "px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums",
+              mobileTab === 'results' ? "bg-white/20 text-white" : "bg-[#287653] text-white"
+            )}>
+              {results.length}
+            </span>
+          )}
+        </button>
+      </div>
 
-             <button 
-               onClick={extractUrls}
-               disabled={!input.trim() && attachedFiles.length === 0}
-               className="mt-4 w-full flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium py-3.5 rounded-xl transition-all shadow-lg hover:shadow-blue-600/25 active:scale-[0.98] shrink-0"
-             >
-               Extract Unique URLs
-             </button>
-           </div>
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
+        {/* Left: Input */}
+        <div className={cn(
+          "w-full lg:w-[44%] xl:w-[42%] flex-col lg:border-r border-[#DCE2DC] dark:border-[#3A443D] shrink-0 flex-1 lg:flex-none min-h-0 bg-white dark:bg-[#1F2420]",
+          mobileTab === 'input' ? 'flex' : 'hidden lg:flex'
+        )}>
+          <div className="p-4 sm:p-5 flex flex-col flex-1 min-h-0">
+            <div className="flex items-center justify-between mb-2 shrink-0">
+              <label className="block text-sm font-semibold text-zinc-800 dark:text-zinc-200">Input Text / Content</label>
+              <label className="cursor-pointer flex items-center gap-1.5 text-xs text-[#287653] hover:text-[#216345] dark:text-[#75B992] font-medium whitespace-nowrap">
+                <Upload className="w-4 h-4" />
+                <span>Upload File(s)</span>
+                <input 
+                  type="file" 
+                  multiple 
+                  className="hidden" 
+                  onChange={handleFileUpload} 
+                />
+              </label>
+            </div>
+            <div className="flex-1 flex flex-col gap-2 min-h-[160px]">
+              <textarea 
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="Paste any text, code, or content here to extract URLs..."
+                className="flex-1 w-full bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl p-3.5 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[#287653]/40 transition-all resize-none custom-scrollbar font-mono"
+              />
+              
+              {attachedFiles.length > 0 && (
+                <div className="flex flex-wrap gap-2 mt-1 shrink-0">
+                  {attachedFiles.map((file, index) => (
+                    <div key={index} className="flex items-center gap-2 bg-[#F0F2EF] dark:bg-[#262D28] border border-[#DCE2DC] dark:border-[#3A443D] px-2.5 py-1 rounded-lg">
+                      <FileText className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                      <span className="text-xs text-zinc-700 dark:text-zinc-300 max-w-[150px] truncate">{file.name}</span>
+                      <button 
+                        onClick={() => removeFile(index)}
+                        className="text-zinc-400 hover:text-red-500 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button 
+              onClick={extractUrls}
+              disabled={!input.trim() && attachedFiles.length === 0}
+              className="mt-4 w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#287653] hover:bg-[#216345] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-xl transition-all shadow-xs active:scale-[0.98] shrink-0 text-sm"
+            >
+              Extract Unique URLs
+            </button>
+          </div>
         </div>
 
         {/* Right: Results */}
-        <div className={`w-full md:w-1/2 flex flex-col bg-white dark:bg-zinc-950 relative md:h-full transition-all ${resultsExpanded ? 'min-h-[400px]' : ''}`}>
-          <div 
-            className="w-full bg-zinc-100/50 dark:bg-zinc-900/50 px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center shrink-0 sticky top-0 z-10 transition-colors"
-          >
-            <button 
-              onClick={() => setResultsExpanded(!resultsExpanded)}
-              className="flex items-center gap-2 hover:opacity-80"
-            >
-              <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">Unique URLs</span>
+        <div className={cn(
+          "flex-1 flex-col min-w-0 min-h-0 bg-[#F7F8F6] dark:bg-[#171B18] overflow-hidden",
+          mobileTab === 'results' ? 'flex' : 'hidden lg:flex'
+        )}>
+          <div className="w-full bg-white dark:bg-[#1F2420] px-4 py-2.5 border-b border-[#DCE2DC] dark:border-[#3A443D] flex justify-between items-center shrink-0 gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider whitespace-nowrap">Unique URLs</span>
               {results.length > 0 && (
-                <span className="text-xs font-medium bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 px-2 py-0.5 rounded-full">
+                <span className="text-[11px] font-mono tabular-nums font-semibold bg-[#287653]/10 text-[#287653] dark:text-[#75B992] px-2 py-0.5 rounded-md shrink-0">
                   {results.length} Found
                 </span>
               )}
-              <div className="md:hidden text-zinc-400 ml-2">
-                {resultsExpanded ? <ChevronDown className="w-5 h-5" /> : <ChevronUp className="w-5 h-5" />}
-              </div>
-            </button>
+            </div>
             
             {results.length > 0 && (
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <button 
                   onClick={selectAll}
-                  className="text-xs font-medium text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300"
+                  className="text-xs font-medium text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white whitespace-nowrap"
                 >
                   {selectedUrls.size === results.length ? 'Deselect All' : 'Select All'}
                 </button>
                 
                 {selectedUrls.size > 0 && (
-                  <div className="flex items-center gap-1 border-l border-zinc-300 dark:border-zinc-700 pl-2 ml-1">
+                  <div className="flex items-center gap-1 border-l border-[#DCE2DC] dark:border-[#3A443D] pl-2 ml-1">
                     <button 
                       onClick={handleBulkDelete}
-                      className="p-1 text-red-500 hover:text-red-700 transition-colors"
+                      className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg transition-colors"
                       title="Delete Selected"
                     >
                       <Trash2 className="w-4 h-4" />
@@ -384,34 +421,34 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
                     <div className="relative" ref={exportMenuRef}>
                       <button 
                         onClick={() => setShowExportMenu(!showExportMenu)}
-                        className="p-1 text-blue-600 hover:text-blue-800 dark:hover:text-blue-400 transition-colors"
+                        className="p-1.5 text-[#287653] dark:text-[#75B992] hover:bg-[#287653]/10 rounded-lg transition-colors"
                         title="Export Selected"
                       >
                         <Download className="w-4 h-4" />
                       </button>
                       {showExportMenu && (
-                        <div className="absolute right-0 top-full mt-1 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-lg shadow-xl py-1 z-50 min-w-[140px]">
+                        <div className="absolute right-0 top-full mt-1 bg-white dark:bg-[#262D28] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl shadow-lg py-1 z-50 min-w-[150px]">
                           <button 
                             onClick={() => handleExport('txt')}
-                            className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                            className="w-full text-left px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#F0F2EF] dark:hover:bg-zinc-700/50"
                           >
                             Export Clean TXT
                           </button>
                           <button 
                             onClick={() => handleExport('csv')}
-                            className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                            className="w-full text-left px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#F0F2EF] dark:hover:bg-zinc-700/50"
                           >
                             Export CSV
                           </button>
                           <button 
                             onClick={() => handleExport('json')}
-                            className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                            className="w-full text-left px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#F0F2EF] dark:hover:bg-zinc-700/50"
                           >
                             Export JSON
                           </button>
                           <button 
                             onClick={() => handleExport('md')}
-                            className="w-full text-left px-4 py-2 text-sm text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-700"
+                            className="w-full text-left px-3.5 py-2 text-xs font-medium text-zinc-700 dark:text-zinc-200 hover:bg-[#F0F2EF] dark:hover:bg-zinc-700/50"
                           >
                             Export Markdown
                           </button>
@@ -424,14 +461,14 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
             )}
           </div>
           
-          <div className={`flex-1 overflow-y-auto p-4 custom-scrollbar ${resultsExpanded ? 'block' : 'hidden md:block'}`}>
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 custom-scrollbar">
             {results.length === 0 ? (
-              <div className="h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600">
-                <LinkIcon className="w-12 h-12 mb-3 opacity-20" />
-                <p className="text-sm">No URLs extracted yet.</p>
+              <div className="h-full min-h-[200px] flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500">
+                <LinkIcon className="w-11 h-11 mb-3 opacity-25" />
+                <p className="text-sm font-medium">No URLs extracted yet.</p>
               </div>
             ) : (
-              <div className="space-y-2 pb-32">
+              <div className="space-y-1.5">
                 {results.slice(0, visibleCount).map((urlItem, index) => {
                   const urlStr = typeof urlItem === 'string' ? urlItem : (urlItem && typeof urlItem === 'object' ? ((urlItem as any).url || JSON.stringify(urlItem)) : String(urlItem || ''));
                   return (
@@ -439,19 +476,19 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
                       key={`extractor-item-${index}-${urlStr}`} 
                       onClick={() => toggleSelection(urlStr)}
                       className={cn(
-                        "flex items-center gap-3 px-3 py-2.5 rounded-lg border transition-colors cursor-pointer",
+                        "flex items-center gap-3 px-3 py-2 rounded-xl border transition-colors cursor-pointer",
                         selectedUrls.has(urlStr)
-                          ? "bg-blue-50 dark:bg-blue-900/20 border-blue-200 dark:border-blue-800"
-                          : "bg-zinc-50 dark:bg-zinc-900 hover:bg-zinc-100 dark:hover:bg-zinc-800 border-transparent hover:border-zinc-200 dark:hover:border-zinc-700"
+                          ? "bg-[#287653]/10 border-[#287653]/40"
+                          : "bg-white dark:bg-[#1F2420] hover:bg-[#F0F2EF] dark:hover:bg-[#262D28] border-[#DCE2DC] dark:border-[#3A443D]"
                       )}
                     >
                       <input 
                         type="checkbox" 
                         checked={selectedUrls.has(urlStr)}
-                        onChange={() => {}} // handled by parent div click
-                        className="w-4 h-4 rounded border-zinc-300 text-blue-600 focus:ring-blue-500 cursor-pointer pointer-events-none"
+                        onChange={() => {}}
+                        className="w-4 h-4 rounded border-zinc-300 text-[#287653] focus:ring-[#287653] cursor-pointer pointer-events-none shrink-0"
                       />
-                      <div className="flex-1 truncate text-sm text-zinc-800 dark:text-zinc-300 font-mono">
+                      <div className="flex-1 truncate text-xs sm:text-sm text-zinc-800 dark:text-zinc-200 font-mono">
                         {urlStr}
                       </div>
                     </div>
@@ -459,17 +496,17 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
                 })}
                 
                 {results.length > visibleCount && (
-                  <div className="flex items-center gap-4 justify-center py-4 mt-2 border-t border-zinc-200 dark:border-zinc-800/50">
-                    <span className="text-sm text-zinc-500 font-medium">Showing {visibleCount} of {results.length}</span>
+                  <div className="flex flex-wrap items-center gap-3 justify-center py-4 mt-2 border-t border-[#DCE2DC] dark:border-[#3A443D]">
+                    <span className="text-xs font-mono tabular-nums text-zinc-500">Showing {visibleCount} of {results.length}</span>
                     <button 
                       onClick={() => setVisibleCount(p => p + 200)}
-                      className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-medium rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-sm"
+                      className="px-3 py-1.5 bg-[#287653]/10 text-[#287653] dark:text-[#75B992] font-medium rounded-lg hover:bg-[#287653]/20 transition-colors text-xs"
                     >
                       Load More
                     </button>
                     <button 
                       onClick={() => setVisibleCount(results.length)}
-                      className="px-4 py-2 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 font-medium rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/40 transition-colors text-sm"
+                      className="px-3 py-1.5 bg-[#287653]/10 text-[#287653] dark:text-[#75B992] font-medium rounded-lg hover:bg-[#287653]/20 transition-colors text-xs"
                     >
                       Expand All
                     </button>
@@ -479,37 +516,39 @@ export default function Extractor({ session, userId, onSessionCreated }: Extract
             )}
           </div>
           
-          {(resultsExpanded || typeof window !== 'undefined' && window.innerWidth >= 768) && results.length > 0 && (
-            <div className="absolute bottom-4 right-4 md:bottom-6 md:right-6 z-10 flex flex-col gap-2">
+          {results.length > 0 && (
+            <div className="bg-white dark:bg-[#1F2420] border-t border-[#DCE2DC] dark:border-[#3A443D] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
               <button
                 onClick={removeDuplicates}
-                className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-5 py-3 rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all font-medium"
+                className="inline-flex items-center gap-1.5 bg-[#F0F2EF] dark:bg-[#262D28] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-[#DCE2DC] dark:border-[#3A443D] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0"
               >
-                <Layers className="w-5 h-5" />
-                Remove Duplicates
+                <Layers className="w-3.5 h-3.5" />
+                Deduplicate
               </button>
-              <button
-                onClick={downloadTxt}
-                className="flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-3 rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all font-medium"
-                title="Download pure clean URLs, 1 per line (no brackets, no markdown)"
-              >
-                <Download className="w-5 h-5" />
-                Download .txt (Clean)
-              </button>
-              <button
-                onClick={downloadMD}
-                className="flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-5 py-3 rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all font-medium"
-              >
-                <Download className="w-5 h-5" />
-                Download .md
-              </button>
-              <button
-                onClick={copyAll}
-                className="flex items-center justify-center gap-2 bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-5 py-3 rounded-full shadow-xl hover:scale-105 active:scale-95 transition-all font-medium"
-              >
-                {copied ? <CheckCircle2 className="w-5 h-5" /> : <Copy className="w-5 h-5" />}
-                {copied ? 'Copied!' : 'Copy All'}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  onClick={downloadTxt}
+                  className="inline-flex items-center gap-1.5 bg-[#287653] hover:bg-[#216345] text-white px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0"
+                  title="Download pure clean URLs, 1 per line"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  .txt (Clean)
+                </button>
+                <button
+                  onClick={downloadMD}
+                  className="inline-flex items-center gap-1.5 bg-[#F0F2EF] dark:bg-[#262D28] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 border border-[#DCE2DC] dark:border-[#3A443D] px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  .md
+                </button>
+                <button
+                  onClick={copyAll}
+                  className="inline-flex items-center gap-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-3 py-1.5 rounded-lg text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0"
+                >
+                  {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? 'Copied!' : 'Copy All'}
+                </button>
+              </div>
             </div>
           )}
         </div>

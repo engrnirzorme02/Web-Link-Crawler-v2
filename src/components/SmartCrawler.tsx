@@ -48,6 +48,7 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
   const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [isAutoScrollEnabled, setIsAutoScrollEnabled] = useState(true);
   const [mobileTab, setMobileTab] = useState<'config' | 'results'>('config');
+  const [rightPaneTab, setRightPaneTab] = useState<'guide' | 'logs'>('guide');
 
   const handleLogsScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
@@ -478,21 +479,21 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
   };
 
   return (
-    <div className="flex flex-col h-auto md:h-full pb-16 md:pb-0 w-full bg-zinc-50 dark:bg-zinc-950 md:rounded-[24px] lg:rounded-[32px] md:shadow-2xl md:border border-zinc-200/50 dark:border-zinc-800/50 md:overflow-hidden relative">
+    <div className="flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#1F2420] rounded-2xl border border-[#DCE2DC] dark:border-[#3A443D] overflow-hidden relative">
 
-      {/* Sticky Android View Controller (Prompt & Seeds vs Results & AI Guide) */}
-      <div className="md:hidden sticky top-0 z-20 flex items-center p-1.5 bg-white/95 dark:bg-[#1F2420]/95 backdrop-blur-md border-b border-[#DCE2DC] dark:border-[#3A443D] gap-1 shrink-0">
+      {/* Mobile / Tablet View Controller (< 1024px) */}
+      <div className="lg:hidden flex items-center p-1.5 bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] gap-1.5 shrink-0">
         <button
           type="button"
           onClick={() => setMobileTab('config')}
           className={cn(
-            "flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98]",
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap px-3",
             mobileTab === 'config'
               ? "bg-[#287653] text-white shadow-xs"
-              : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"
+              : "bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
           )}
         >
-          <Brain className="w-4 h-4" />
+          <Brain className="w-4 h-4 shrink-0" />
           <span>Prompt & Seeds</span>
         </button>
 
@@ -500,36 +501,33 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
           type="button"
           onClick={() => setMobileTab('results')}
           className={cn(
-            "flex-1 min-h-[44px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all active:scale-[0.98]",
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap px-3",
             mobileTab === 'results'
               ? "bg-[#287653] text-white shadow-xs"
-              : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900"
+              : "bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white"
           )}
         >
-          <Sparkles className="w-4 h-4" />
-          <span>Results & AI Guide</span>
+          <Sparkles className="w-4 h-4 shrink-0" />
+          <span>Results & Guide</span>
           {results.length > 0 && (
             <span className={cn(
-              "px-1.5 py-0.5 rounded-full text-[10px] font-mono",
+              "px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums",
               mobileTab === 'results' ? "bg-white/20 text-white" : "bg-[#287653] text-white"
             )}>
               {results.length}
             </span>
           )}
-          {isCrawling && (
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-          )}
         </button>
       </div>
 
-      <div className="flex flex-col md:flex-row flex-1 md:min-h-0 md:overflow-hidden">
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
         
         {/* Left Column: Configuration */}
         <div className={cn(
-          "w-full md:w-[380px] flex-none flex-shrink-0 bg-white dark:bg-zinc-900 md:border-r border-zinc-200 dark:border-zinc-800 flex flex-col md:min-h-0",
-          mobileTab === 'config' ? 'flex' : 'hidden md:flex'
+          "w-full lg:w-[350px] xl:w-[380px] shrink-0 bg-white dark:bg-[#1F2420] lg:border-r border-[#DCE2DC] dark:border-[#3A443D] flex-col flex-1 lg:flex-none min-h-0",
+          mobileTab === 'config' ? 'flex' : 'hidden lg:flex'
         )}>
-          <div className="flex-1 md:overflow-y-auto p-5 md:p-6 space-y-6 custom-scrollbar">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 custom-scrollbar">
             
             {/* Target URL */}
             <div>
@@ -704,21 +702,33 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
             )}
           </div>
           
-          <div className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shrink-0">
+          <div className="p-3.5 sm:p-4 border-t border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#1F2420] shrink-0 space-y-2">
+            {isCrawling && (
+              <div className="lg:hidden flex items-center justify-between px-3 py-2 rounded-xl bg-[#F0F2EF] dark:bg-[#262D28] text-xs">
+                <span className="font-medium text-zinc-700 dark:text-zinc-300 truncate">{statusMessage}</span>
+                <button
+                  type="button"
+                  onClick={() => setMobileTab('results')}
+                  className="text-[#287653] dark:text-[#75B992] font-semibold shrink-0 ml-2 whitespace-nowrap"
+                >
+                  View Output
+                </button>
+              </div>
+            )}
             {!isCrawling ? (
               <button 
                 onClick={handleStart}
-                className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-[#287653] hover:bg-[#216345] dark:bg-[#287653] dark:hover:bg-[#216345] text-white font-semibold py-3.5 rounded-xl transition-all shadow-sm active:scale-[0.98] text-sm"
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-[#287653] hover:bg-[#216345] text-white font-semibold py-3 rounded-xl transition-all shadow-xs active:scale-[0.98] text-sm"
               >
-                <Brain className="w-5 h-5 fill-current" />
+                <Brain className="w-4 h-4 fill-current" />
                 <span>Start AI Crawl</span>
               </button>
             ) : (
               <button 
                 onClick={handleStop}
-                className="w-full min-h-[48px] flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-medium py-3.5 rounded-xl transition-all shadow-sm active:scale-[0.98] text-sm"
+                className="w-full min-h-[44px] flex items-center justify-center gap-2 bg-red-600 hover:bg-red-700 text-white font-semibold py-3 rounded-xl transition-all shadow-xs active:scale-[0.98] text-sm"
               >
-                <Square className="w-5 h-5 fill-current" />
+                <Square className="w-4 h-4 fill-current" />
                 <span>Stop Crawling</span>
               </button>
             )}
@@ -727,62 +737,93 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
 
         {/* Right Column: Output & Monitoring */}
         <div className={cn(
-          "flex-1 flex flex-col bg-zinc-50 dark:bg-zinc-950 overflow-hidden",
-          mobileTab === 'results' ? 'flex' : 'hidden md:flex'
+          "flex-1 flex-col min-w-0 min-h-0 bg-[#F7F8F6] dark:bg-[#171B18] overflow-hidden",
+          mobileTab === 'results' ? 'flex' : 'hidden lg:flex'
         )}>
           
           {/* Live Progress Stats */}
-          <div className="bg-white dark:bg-zinc-900 border-b border-zinc-200 dark:border-zinc-800 p-4 grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4 shrink-0">
-            <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Status</span>
-              <div className="flex items-center gap-2 mt-1">
-                <span className="text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate">{statusMessage}</span>
-              </div>
+          <div className="bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] px-4 py-3 grid grid-cols-2 sm:grid-cols-4 gap-3 shrink-0">
+            <div className="flex flex-col min-w-0">
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Status</span>
+              <span className="text-xs sm:text-sm font-medium text-zinc-900 dark:text-zinc-100 truncate mt-0.5">{statusMessage}</span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Pages Visited</span>
-              <span className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 mt-0.5">{stats.pagesCrawled}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Pages Visited</span>
+              <span className="text-base sm:text-lg font-semibold font-mono tabular-nums text-zinc-900 dark:text-zinc-100">{stats.pagesCrawled}</span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Filtered Links</span>
-              <span className="text-lg font-semibold text-purple-600 dark:text-purple-400 mt-0.5">{stats.totalLinks}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Filtered Links</span>
+              <span className="text-base sm:text-lg font-semibold font-mono tabular-nums text-[#287653] dark:text-[#75B992]">{stats.totalLinks}</span>
             </div>
             <div className="flex flex-col">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">Errors</span>
-              <span className="text-lg font-semibold text-red-600 dark:text-red-400 mt-0.5">{stats.errors}</span>
+              <span className="text-[11px] text-zinc-500 dark:text-zinc-400 font-medium">Errors</span>
+              <span className="text-base sm:text-lg font-semibold font-mono tabular-nums text-red-600 dark:text-red-400">{stats.errors}</span>
             </div>
           </div>
 
-          <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
+          {/* Sub-tab Switcher below xl (1280px) so Results and Logs never squish */}
+          <div className="xl:hidden flex items-center gap-1.5 px-3 py-2 bg-[#F0F2EF] dark:bg-[#262D28] border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0 overflow-x-auto no-scrollbar">
+            <button
+              type="button"
+              onClick={() => setRightPaneTab('guide')}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5",
+                rightPaneTab === 'guide'
+                  ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-2xs border border-[#DCE2DC] dark:border-[#3A443D]"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              )}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>AI Guide & Links ({results.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightPaneTab('logs')}
+              className={cn(
+                "px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5",
+                rightPaneTab === 'logs'
+                  ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-2xs border border-[#DCE2DC] dark:border-[#3A443D]"
+                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              )}
+            >
+              <Terminal className="w-3.5 h-3.5" />
+              <span>Live Logs ({logs.length})</span>
+            </button>
+          </div>
+
+          <div className="flex-1 flex flex-col xl:flex-row min-h-0 overflow-hidden">
             {/* Links & Guide Results */}
-            <div className="flex-1 flex flex-col border-b md:border-b-0 md:border-r border-zinc-200 dark:border-zinc-800 overflow-hidden relative">
-              <div className="bg-zinc-100/50 dark:bg-zinc-900/50 px-4 py-2 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center shrink-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-zinc-500 uppercase tracking-wider">AI Guide & Source References</span>
+            <div className={cn(
+              "flex-1 flex-col min-w-0 min-h-0 xl:border-r border-[#DCE2DC] dark:border-[#3A443D] overflow-hidden",
+              rightPaneTab === 'guide' ? 'flex' : 'hidden xl:flex'
+            )}>
+              <div className="hidden xl:flex bg-[#F0F2EF]/80 dark:bg-[#262D28]/70 px-4 py-2 border-b border-[#DCE2DC] dark:border-[#3A443D] justify-between items-center shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300 uppercase tracking-wider truncate">AI Guide & Source References</span>
                   {results.length > 0 && (
-                    <span className="text-xs font-medium bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 px-2 py-0.5 rounded-full">
+                    <span className="text-[11px] font-mono tabular-nums font-semibold bg-[#287653]/10 text-[#287653] dark:text-[#75B992] px-2 py-0.5 rounded-md shrink-0">
                       {results.length} Found
                     </span>
                   )}
                 </div>
               </div>
               
-              <div className="flex-1 overflow-y-auto p-4 md:p-6 custom-scrollbar">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 custom-scrollbar">
                 {results.length === 0 ? (
-                  <div className="h-full flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-600">
-                    <Brain className="w-12 h-12 mb-3 opacity-20" />
-                    <p className="text-sm">Awaiting AI filtered URLs and Guide...</p>
+                  <div className="h-full min-h-[220px] flex flex-col items-center justify-center text-zinc-400 dark:text-zinc-500 text-center px-4">
+                    <Brain className="w-11 h-11 mb-3 opacity-25" />
+                    <p className="text-sm font-medium">Awaiting AI filtered URLs and Guide...</p>
                   </div>
                 ) : (
-                  <div className="space-y-8">
+                  <div className="space-y-6">
                     {/* AI Summary Section */}
                     {aiSummary && (
-                      <div className="space-y-4">
-                        <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                          <Brain className="w-5 h-5 text-purple-500" /> AI Guideline
+                      <div className="space-y-3">
+                        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                          <Brain className="w-4 h-4 text-[#287653] dark:text-[#75B992]" /> AI Guideline
                         </h3>
                         <div className="prose prose-sm dark:prose-invert max-w-none text-zinc-700 dark:text-zinc-300">
-                          <div className="markdown-body bg-purple-50/30 dark:bg-purple-900/10 p-5 rounded-2xl border border-purple-100 dark:border-purple-800/30">
+                          <div className="markdown-body bg-white dark:bg-[#1F2420] p-4 sm:p-5 rounded-xl border border-[#DCE2DC] dark:border-[#3A443D]">
                             <Markdown>{aiSummary}</Markdown>
                           </div>
                         </div>
@@ -790,9 +831,9 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
                     )}
 
                     {/* Source References Section */}
-                    <div className="space-y-4">
-                      <h3 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
-                        <LinkIcon className="w-5 h-5 text-blue-500" /> Source References
+                    <div className="space-y-3">
+                      <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 flex items-center gap-2">
+                        <LinkIcon className="w-4 h-4 text-[#287653] dark:text-[#75B992]" /> Source References
                       </h3>
                       <div className="space-y-2">
                         {results.map((result, idx) => {
@@ -801,26 +842,26 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
                           const isInstructionValidated = result.source === 'instruction_validated';
 
                           return (
-                            <div key={`smart-res-${idx}-${displayUrl}`} className="flex flex-col gap-1 p-3 rounded-xl bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-800/70 border border-zinc-200 dark:border-zinc-800 shadow-sm transition-colors">
-                              <div className="flex items-center gap-2.5">
-                                <div className="flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400 font-semibold text-xs shrink-0">
+                            <div key={`smart-res-${idx}-${displayUrl}`} className="flex flex-col gap-1 p-3 rounded-xl bg-white dark:bg-[#1F2420] hover:bg-[#F0F2EF]/60 dark:hover:bg-[#262D28]/60 border border-[#DCE2DC] dark:border-[#3A443D] transition-colors">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="flex items-center justify-center w-5 h-5 rounded-md bg-[#287653]/10 text-[#287653] dark:text-[#75B992] font-mono tabular-nums font-semibold text-[11px] shrink-0">
                                   {idx + 1}
                                 </div>
                                 {result.title && (
-                                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate flex-1">
+                                  <span className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate flex-1 min-w-0">
                                     {result.title}
                                   </span>
                                 )}
                                 {isContentMatched ? (
-                                  <span className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 shrink-0">
-                                    📄 Content Match
+                                  <span className="text-[10px] font-semibold text-[#287653] dark:text-[#75B992] bg-[#287653]/10 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">
+                                    Content Match
                                   </span>
                                 ) : isInstructionValidated ? (
-                                  <span className="text-[10px] font-bold text-purple-700 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-full border border-purple-200 dark:border-purple-800 shrink-0">
-                                    🎯 Instruction Match
+                                  <span className="text-[10px] font-semibold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800 shrink-0 whitespace-nowrap">
+                                    Instruction Match
                                   </span>
                                 ) : (
-                                  <span className="text-[10px] font-medium text-zinc-500 bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 rounded-full shrink-0">
+                                  <span className="text-[10px] font-medium text-zinc-600 dark:text-zinc-400 bg-[#F0F2EF] dark:bg-[#262D28] px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">
                                     {result.source || 'Verified'}
                                   </span>
                                 )}
@@ -829,7 +870,7 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
                                 href={displayUrl} 
                                 target="_blank" 
                                 rel="noopener noreferrer" 
-                                className="ml-7 truncate text-xs text-zinc-600 dark:text-zinc-400 font-mono hover:text-blue-600 dark:hover:text-blue-400"
+                                className="ml-7 truncate text-xs text-zinc-600 dark:text-zinc-400 font-mono hover:text-[#287653] dark:hover:text-[#75B992]"
                               >
                                 {displayUrl}
                               </a>
@@ -842,47 +883,48 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
                 )}
               </div>
 
-              {/* Floating Action Button for Copy & Download */}
+              {/* Clean Footer Action Strip (No floating pill overlap) */}
               {results.length > 0 && (
-                <div className="absolute bottom-4 right-4 md:bottom-6 md:right-6 z-10 flex flex-col gap-2">
-                  <div className="flex gap-2">
+                <div className="bg-white dark:bg-[#1F2420] border-t border-[#DCE2DC] dark:border-[#3A443D] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <span className="text-xs font-mono tabular-nums text-zinc-500 dark:text-zinc-400">
+                    {results.length} URL{results.length === 1 ? '' : 's'} ready
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => downloadMD(false)}
-                      className="flex items-center justify-center gap-2 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 px-4 py-2.5 rounded-full shadow-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 hover:scale-105 active:scale-95 transition-all text-sm font-medium"
+                      className="inline-flex items-center gap-1.5 bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-700 dark:text-zinc-200 border border-[#DCE2DC] dark:border-[#3A443D] px-3 py-1.5 rounded-lg hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 transition-colors text-xs font-medium whitespace-nowrap shrink-0"
                       title="Download Source References only"
                     >
-                      <Download className="w-4 h-4" />
-                      Links Only
+                      <Download className="w-3.5 h-3.5" />
+                      Links .txt
                     </button>
-                    {aiSummary && (
-                      <button
-                        onClick={() => downloadMD(true)}
-                        className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-full shadow-lg hover:scale-105 active:scale-95 transition-all text-sm font-medium"
-                        title="Download AI Guide and Source References"
-                      >
-                        <Download className="w-4 h-4" />
-                        Full Download
-                      </button>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
                     <button
                       onClick={() => copyContent(false)}
-                      className="flex items-center justify-center gap-2 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700 px-4 py-2.5 rounded-full shadow-lg hover:bg-zinc-50 dark:hover:bg-zinc-700 hover:scale-105 active:scale-95 transition-all text-sm font-medium"
+                      className="inline-flex items-center gap-1.5 bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-700 dark:text-zinc-200 border border-[#DCE2DC] dark:border-[#3A443D] px-3 py-1.5 rounded-lg hover:bg-zinc-200/70 dark:hover:bg-zinc-700/60 transition-colors text-xs font-medium whitespace-nowrap shrink-0"
                       title="Copy Source References only"
                     >
-                      {copiedCategory === 'links' ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                      {copiedCategory === 'links' ? 'Copied!' : 'Copy Links'}
+                      {copiedCategory === 'links' ? <CheckCircle2 className="w-3.5 h-3.5 text-[#287653]" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedCategory === 'links' ? 'Copied' : 'Copy Links'}
                     </button>
                     {aiSummary && (
-                      <button
-                        onClick={() => copyContent(true)}
-                        className="flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white px-5 py-2.5 rounded-full shadow-lg hover:scale-105 active:scale-95 transition-all text-sm font-medium"
-                        title="Copy AI Guide and Source References"
-                      >
-                        {copiedCategory === 'full' ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                        {copiedCategory === 'full' ? 'Copied!' : 'Copy Full'}
-                      </button>
+                      <>
+                        <button
+                          onClick={() => downloadMD(true)}
+                          className="inline-flex items-center gap-1.5 bg-[#287653] hover:bg-[#216345] text-white px-3 py-1.5 rounded-lg transition-colors text-xs font-semibold whitespace-nowrap shrink-0"
+                          title="Download AI Guide and Source References"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          Full .md
+                        </button>
+                        <button
+                          onClick={() => copyContent(true)}
+                          className="inline-flex items-center gap-1.5 bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 px-3 py-1.5 rounded-lg hover:opacity-90 transition-opacity text-xs font-semibold whitespace-nowrap shrink-0"
+                          title="Copy AI Guide and Source References"
+                        >
+                          {copiedCategory === 'full' ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                          {copiedCategory === 'full' ? 'Copied Full' : 'Copy Full'}
+                        </button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -890,7 +932,10 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
             </div>
 
             {/* Terminal / Live Logs */}
-            <div className="h-48 md:h-auto md:w-[300px] flex-shrink-0 flex flex-col bg-zinc-950 text-zinc-300 font-mono text-xs relative">
+            <div className={cn(
+              "flex-1 xl:flex-none xl:w-[300px] shrink-0 flex-col bg-zinc-950 text-zinc-300 font-mono text-xs min-h-0 overflow-hidden",
+              rightPaneTab === 'logs' ? 'flex' : 'hidden xl:flex'
+            )}>
               <div className="bg-zinc-900 px-4 py-2 flex items-center gap-2 border-b border-zinc-800 shrink-0">
                 <Terminal className="w-4 h-4 text-zinc-500" />
                 <span className="font-semibold text-zinc-400">Live Logs</span>
@@ -905,8 +950,8 @@ export function SmartCrawler({ session, userId, onSessionCreated }: SmartCrawler
                 ) : (
                   logs.map((log, i) => (
                     <div key={i} className="flex gap-2 leading-relaxed">
-                      <span className="text-zinc-600 shrink-0">[{log.time}]</span>
-                      <span className={log.message.toLowerCase().includes('error') || log.message.toLowerCase().includes('fail') ? 'text-red-400' : (log.message.includes('AI') ? 'text-purple-400' : 'text-zinc-300')}>
+                      <span className="text-zinc-600 shrink-0 tabular-nums">[{log.time}]</span>
+                      <span className={log.message.toLowerCase().includes('error') || log.message.toLowerCase().includes('fail') ? 'text-red-400' : (log.message.includes('AI') ? 'text-[#75B992]' : 'text-zinc-300')}>
                         {log.message}
                       </span>
                     </div>

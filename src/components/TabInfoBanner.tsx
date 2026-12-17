@@ -51,25 +51,26 @@ export function TabInfoBanner({ tab }: Props) {
   if (!info) return null;
 
   return (
-    <div className="mx-2 md:mx-0 mt-4 mb-2 bg-blue-50/50 dark:bg-blue-900/10 border border-blue-100 dark:border-blue-800/30 rounded-xl overflow-hidden transition-all shrink-0">
+    <div className="mb-2 bg-[#F0F2EF]/80 dark:bg-[#1F2420] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl overflow-hidden transition-all shrink-0">
       <button 
+        type="button"
         onClick={() => setExpanded(!expanded)}
-        className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-blue-100/50 dark:hover:bg-blue-800/30 transition-colors"
+        className="w-full px-3 py-2 flex items-center justify-between gap-2 text-left hover:bg-[#DCE2DC]/40 dark:hover:bg-[#262D28] transition-colors"
       >
-        <div className="flex items-center gap-2 text-blue-700 dark:text-blue-400">
-          <Info className="w-5 h-5 shrink-0" />
-          <span className="font-medium text-sm">এই টুলটির কাজ কী? জানতে এখানে ক্লিক করুন...</span>
+        <div className="flex items-center gap-2 min-w-0 text-[#287653] dark:text-[#75B992]">
+          <Info className="w-4 h-4 shrink-0" />
+          <span className="font-medium text-xs sm:text-sm truncate">এই টুলটির কাজ কী? জানতে এখানে ক্লিক করুন...</span>
         </div>
         {expanded ? (
-          <ChevronUp className="w-5 h-5 text-blue-600 dark:text-blue-500 shrink-0" />
+          <ChevronUp className="w-4 h-4 text-[#287653] dark:text-[#75B992] shrink-0" />
         ) : (
-          <ChevronDown className="w-5 h-5 text-blue-600 dark:text-blue-500 shrink-0" />
+          <ChevronDown className="w-4 h-4 text-[#287653] dark:text-[#75B992] shrink-0" />
         )}
       </button>
       
       {expanded && (
-        <div className="px-4 pb-4 pt-1 text-sm text-blue-900 dark:text-blue-200 border-t border-blue-100 dark:border-blue-800/50 mt-1">
-          <strong className="block mb-1">{info.title}</strong>
+        <div className="px-3 pb-3 pt-1.5 text-xs sm:text-sm text-[#202522] dark:text-[#C5CCC6] border-t border-[#DCE2DC] dark:border-[#3A443D]">
+          <strong className="block mb-1 font-semibold">{info.title}</strong>
           <p className="leading-relaxed opacity-90">{info.description}</p>
         </div>
       )}

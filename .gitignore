@@ -20,3 +20,9 @@ Thumbs.db
 .env*
 !.env.example
 
+# MCP runtime credential registry, audit logs & synced agent caches
+.mcp-registry.json
+.mcp-audit.json
+.mcp-workspace-sessions.json
+.mcp-agent-sessions.json
+

@@ -55,5 +55,21 @@ service cloud.firestore {
       allow create: if true;
       allow update, delete: if false;
     }
+
+    match /mcp_credentials/{credentialId} {
+      allow get, list: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.token is string
+        && request.resource.data.allowAllScopes is bool
+        && request.resource.data.scopes is list
+        && request.resource.data.enabled is bool;
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
   }
 }
+

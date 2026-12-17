@@ -16,18 +16,20 @@ import {
   Sparkles, DownloadCloud, Trash2, Edit2, Search, Settings2, 
   Hash, Youtube, LayoutGrid, Brain, Layers, Info, Link, Merge,
   Pin, Archive, ArchiveRestore, CheckSquare, Square, RefreshCw,
-  PanelLeft, Download, Upload, Clock, CalendarClock, BarChart3
+  PanelLeft, Download, Upload, Clock, CalendarClock, BarChart3, Settings, ChevronDown
 } from 'lucide-react';
 import { ApiUsageMonitor } from './components/ApiUsageMonitor';
 import { cn, getMillis } from './lib/utils';
 import { db, auth, Session, signInWithGoogle, handleFirestoreError, OperationType } from './lib/firebase';
-import { collection, query, where, onSnapshot, deleteDoc, doc, updateDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, deleteDoc, doc, updateDoc, getDocs, addDoc, serverTimestamp } from 'firebase/firestore';
 import { InfoModal } from './components/InfoModal';
 import { TabInfoBanner } from './components/TabInfoBanner';
 import { AboutPage } from './components/AboutPage';
 import { GlobalExport } from './components/GlobalExport';
 import { SessionNotesModal } from './components/SessionNotesModal';
 import { GlobalScrollButtons } from './components/GlobalScrollButtons';
+import { SettingsMcpModal, MCP_LOCAL_STORAGE_KEY } from './components/SettingsMcpModal';
+import type { McpCredentialProfile } from './config/mcpScopes';
 import { formatDistanceToNow } from 'date-fns';
 
 export default function App() {
@@ -51,8 +53,24 @@ export default function App() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [mobileExploreMenuOpen, setMobileExploreMenuOpen] = useState(false);
   const [crawlerInitialUrl, setCrawlerInitialUrl] = useState<string>('');
+  const [settingsModalOpen, setSettingsModalOpen] = useState(false);
+  const [mcpCredentials, setMcpCredentials] = useState<McpCredentialProfile[]>([]);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const initialLoadRef = useRef(false);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setToolsMenuOpen(false);
+      }
+    };
+    if (toolsMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [toolsMenuOpen]);
 
   useEffect(() => {
     const unsubscribeAuth = auth.onAuthStateChanged((user) => {
@@ -110,13 +128,154 @@ export default function App() {
     return () => unsubscribe();
   }, [userId]);
 
+  // Hydrate MCP credentials from localStorage + Firestore and sync with Express server registry
+  useEffect(() => {
+    let cancelled = false;
+    const hydrateMcpCredentials = async () => {
+      const merged = new Map<string, McpCredentialProfile>();
+      try {
+        const localRaw = localStorage.getItem(MCP_LOCAL_STORAGE_KEY);
+        if (localRaw) {
+          const parsed = JSON.parse(localRaw);
+          if (Array.isArray(parsed)) {
+            for (const c of parsed) {
+              if (c?.id && c?.token) merged.set(c.id, c);
+            }
+          }
+        }
+      } catch {
+        // ignore localStorage read errors
+      }
+
+      if (userId) {
+        try {
+          const q = query(collection(db, 'mcp_credentials'), where('userId', '==', userId));
+          const snap = await getDocs(q);
+          snap.forEach((docSnap) => {
+            const data = docSnap.data() as McpCredentialProfile;
+            if (data?.id && data?.token) {
+              merged.set(data.id, data);
+            }
+          });
+        } catch (err) {
+          handleFirestoreError(err, OperationType.LIST, 'mcp_credentials');
+        }
+      }
+
+      try {
+        const resp = await fetch('/api/mcp/credentials/sync', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ credentials: Array.from(merged.values()) }),
+        });
+        if (resp.ok && !cancelled) {
+          const data = await resp.json();
+          if (Array.isArray(data.credentials)) {
+            setMcpCredentials(data.credentials);
+            try {
+              localStorage.setItem(MCP_LOCAL_STORAGE_KEY, JSON.stringify(data.credentials));
+            } catch {
+              // ignore quota error
+            }
+          }
+        }
+      } catch {
+        if (!cancelled && merged.size > 0) {
+          setMcpCredentials(Array.from(merged.values()));
+        }
+      }
+    };
+
+    hydrateMcpCredentials();
+    return () => {
+      cancelled = true;
+    };
+  }, [userId]);
+
+  // Sync current workspace sessions to MCP backend so sessions:read tools can inspect them
+  const syncSessionsToMcp = async (sessionList: Session[]) => {
+    try {
+      const payload = sessionList.slice(0, 100).map((s) => ({
+        id: s.id || '',
+        title: s.title || 'Untitled Session',
+        type: s.type || 'crawler',
+        url: s.url || '',
+        instruction: s.instruction || '',
+        aiSummary: s.aiSummary || '',
+        tags: s.tags || [],
+        notes: s.notes || '',
+        isPinned: Boolean(s.isPinned),
+        isArchived: Boolean(s.isArchived),
+        resultsCount: Array.isArray(s.results) ? s.results.length : 0,
+        results: Array.isArray(s.results)
+          ? s.results.slice(0, 1000).map((r: any) => (typeof r === 'string' ? r : r?.url || JSON.stringify(r)))
+          : [],
+        createdAt: s.createdAt ? new Date(getMillis(s.createdAt)).toISOString() : '',
+        updatedAt: s.updatedAt ? new Date(getMillis(s.updatedAt)).toISOString() : '',
+      }));
+      await fetch('/api/mcp/sessions-sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessions: payload }),
+      });
+    } catch {
+      // non-fatal background sync
+    }
+  };
+
+  useEffect(() => {
+    if (sessions.length > 0) {
+      syncSessionsToMcp(sessions);
+    }
+  }, [sessions]);
+
+  const handleImportAgentSession = async (agentSess: {
+    id: string;
+    title: string;
+    type: string;
+    url?: string;
+    results: string[];
+    tags?: string[];
+    notes?: string;
+    aiSummary?: string;
+  }) => {
+    const newSessionData: any = {
+      userId: userId || 'offline',
+      title: agentSess.title,
+      type: agentSess.type || 'crawler',
+      url: agentSess.url || '',
+      results: agentSess.results || [],
+      tags: Array.from(new Set([...(agentSess.tags || []), 'mcp-agent'])),
+      notes: agentSess.notes || '',
+      aiSummary: agentSess.aiSummary || '',
+      logs: [`Imported from MCP Agent session (${agentSess.id})`],
+      isPinned: false,
+      isArchived: false,
+      createdAt: userId ? serverTimestamp() : new Date().toISOString(),
+      updatedAt: userId ? serverTimestamp() : new Date().toISOString(),
+    };
+
+    if (userId) {
+      try {
+        const ref = await addDoc(collection(db, 'sessions'), newSessionData);
+        setActiveSessionId(ref.id);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, 'sessions');
+      }
+    } else {
+      const localId = `offline_mcp_${Date.now()}`;
+      setSessions((prev) => [{ id: localId, ...newSessionData }, ...prev]);
+      setActiveSessionId(localId);
+    }
+  };
+
   const activeSession = sessions.find(s => s.id === activeSessionId) || null;
   const [sessionKey, setSessionKey] = useState(0);
 
   const handleNewSession = () => {
     setActiveSessionId(null);
     setSessionKey(prev => prev + 1);
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 1280) {
       setSidebarOpen(false);
     }
     
@@ -140,7 +299,7 @@ export default function App() {
     url.searchParams.set('session', session.id!);
     window.history.pushState({}, '', url.toString());
 
-    if (window.innerWidth < 768) {
+    if (window.innerWidth < 1280) {
       setSidebarOpen(false);
     }
   };
@@ -671,21 +830,21 @@ export default function App() {
   return (
     <div className="flex h-[100dvh] bg-[#F7F8F6] dark:bg-[#171B18] font-sans antialiased text-[#202522] dark:text-[#F0F2EF] overflow-hidden">
       
-      {/* Sidebar Overlay for Mobile */}
+      {/* Sidebar Overlay for Mobile, Tablet & Split-Pane (< 1280px) */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 bg-black/50 z-40 md:hidden"
+          className="fixed inset-0 bg-black/50 z-40 xl:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
       {/* Sidebar */}
       <div className={cn(
-        "fixed md:static inset-y-0 left-0 z-50 bg-white dark:bg-[#1F2420] border-r border-[#DCE2DC] dark:border-[#3A443D] flex flex-col transition-all duration-300 ease-in-out shadow-2xl md:shadow-none",
-        sidebarOpen ? "translate-x-0 w-80" : "-translate-x-full md:translate-x-0",
-        desktopSidebarOpen ? "md:w-80" : "md:w-0 md:border-r-0 md:overflow-hidden md:p-0"
+        "fixed xl:static inset-y-0 left-0 z-50 bg-white dark:bg-[#1F2420] border-r border-[#DCE2DC] dark:border-[#3A443D] flex flex-col transition-all duration-300 ease-in-out shadow-2xl xl:shadow-none",
+        sidebarOpen ? "translate-x-0 w-72 sm:w-80" : "-translate-x-full xl:translate-x-0",
+        desktopSidebarOpen ? "xl:w-72 2xl:w-80" : "xl:w-0 xl:border-r-0 xl:overflow-hidden xl:p-0"
       )}>
-        {/* Top bar: Mode Switch + Close Mobile */}
+        {/* Top bar: Mode Switch + Close Drawer */}
         <div className="flex items-center justify-between p-3 border-b border-zinc-200 dark:border-zinc-800 shrink-0">
           <div className="flex bg-zinc-100 dark:bg-zinc-900 rounded-lg p-1 w-full mr-2">
             <button
@@ -717,8 +876,9 @@ export default function App() {
           </div>
 
           <button 
-            className="md:hidden p-2 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 shrink-0 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900" 
+            className="xl:hidden p-2 text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 shrink-0 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-900" 
             onClick={() => setSidebarOpen(false)}
+            aria-label="Close Sidebar"
           >
             <X className="w-5 h-5" />
           </button>
@@ -1046,14 +1206,33 @@ export default function App() {
                 <span className="truncate">Info Guide</span>
               </button>
             </div>
+
+            {/* Row 3: Settings & Scoped MCP Control Center */}
+            <button
+              type="button"
+              onClick={() => {
+                setSettingsModalOpen(true);
+                setSidebarOpen(false);
+              }}
+              className="w-full flex items-center justify-between gap-2 py-2 px-3 rounded-xl bg-[#287653]/10 dark:bg-[#75B992]/15 hover:bg-[#287653]/20 dark:hover:bg-[#75B992]/25 text-[#287653] dark:text-[#75B992] border border-[#287653]/25 dark:border-[#75B992]/30 font-semibold text-xs transition-all"
+              title="Open Settings & Scoped MCP Agent Control Center"
+            >
+              <span className="flex items-center gap-2 truncate">
+                <Settings className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Settings & MCP Control</span>
+              </span>
+              <span className="font-mono text-[10px] tabular-nums shrink-0 opacity-80">
+                {mcpCredentials.length} key{mcpCredentials.length === 1 ? '' : 's'}
+              </span>
+            </button>
           </div>
         </div>
       </div>
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col h-full overflow-y-auto md:overflow-hidden relative custom-scrollbar">
-        {/* Android Optimized Mobile Header */}
-        <header className="md:hidden flex items-center justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2.5 bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0 gap-2 shadow-2xs z-30">
+      <div className="flex-1 flex flex-col h-full min-w-0 overflow-y-auto lg:overflow-hidden relative custom-scrollbar">
+        {/* Mobile Header (< 768px) */}
+        <header className="md:hidden flex items-center justify-between px-3 pt-[max(0.65rem,env(safe-area-inset-top))] pb-2 bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0 gap-2 z-30">
           <div className="flex items-center gap-2 min-w-0 flex-1">
             <button 
               type="button"
@@ -1065,10 +1244,10 @@ export default function App() {
             </button>
             <div className="flex flex-col min-w-0">
               <span className="truncate text-xs font-bold text-[#202522] dark:text-[#F0F2EF] tracking-tight">
-                {activeSessionId ? activeSession?.title : (appMode === 'youtube' ? 'YouTube Tools' : 'NIRZOR CRAWLER v2')}
+                {activeSessionId ? activeSession?.title : (appMode === 'youtube' ? 'YouTube Tools' : 'Web Link Crawler V2')}
               </span>
-              <span className="text-[10px] text-zinc-400 font-mono truncate">
-                {appMode === 'youtube' ? 'Video Research' : (activeTab === 'smart_crawler' ? 'AI Grounded' : 'Engine Ready')}
+              <span className="text-[10px] text-zinc-500 dark:text-zinc-400 font-mono truncate">
+                {appMode === 'youtube' ? 'Video Research' : getToolName(activeTab)}
               </span>
             </div>
           </div>
@@ -1076,13 +1255,23 @@ export default function App() {
           <div className="flex items-center gap-1.5 shrink-0">
             <ApiUsageMonitor compact={true} />
 
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors shrink-0 active:scale-95"
+              title="Settings & MCP Control Center"
+              aria-label="Open Settings and MCP Control Center"
+            >
+              <Settings className="w-4 h-4" />
+            </button>
+
             <button 
               type="button"
               onClick={() => {
                 setAppMode('about');
                 setActiveSessionId(null);
               }}
-              className="min-h-[34px] text-[11px] bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 px-2.5 py-1 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors shrink-0 active:scale-95 font-medium"
+              className="min-h-[36px] text-[11px] bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 px-2.5 py-1 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors shrink-0 active:scale-95 font-medium"
             >
               About
             </button>
@@ -1091,7 +1280,7 @@ export default function App() {
 
         {/* Mobile Crawler Sub-mode Switcher (When on Crawl tab) */}
         {appMode === 'general' && (activeTab === 'crawler' || activeTab === 'smart_crawler') && (
-          <div className="md:hidden px-3 pt-2.5 pb-1 bg-white/70 dark:bg-[#1F2420]/70 backdrop-blur-xs border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0">
+          <div className="md:hidden px-3 py-2 bg-white/80 dark:bg-[#1F2420]/80 border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0">
             <div className="grid grid-cols-2 p-1 bg-[#F0F2EF] dark:bg-[#262D28] rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] gap-1">
               <button
                 type="button"
@@ -1125,7 +1314,7 @@ export default function App() {
 
         {/* Mobile YouTube Sub-mode Switcher */}
         {appMode === 'youtube' && (
-          <div className="md:hidden px-3 pt-2.5 pb-1 bg-white/70 dark:bg-[#1F2420]/70 backdrop-blur-xs border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0">
+          <div className="md:hidden px-3 py-2 bg-white/80 dark:bg-[#1F2420]/80 border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0">
             <div className="grid grid-cols-2 p-1 bg-[#F0F2EF] dark:bg-[#262D28] rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] gap-1">
               <button
                 type="button"
@@ -1157,137 +1346,334 @@ export default function App() {
           </div>
         )}
 
-        <div className="flex-1 flex flex-col p-2 md:p-6 lg:p-8 min-h-0 md:overflow-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-6">
-          <div className="w-full max-w-4xl mx-auto flex items-center justify-between mb-3 gap-3">
-             {/* Desktop Sidebar Toggle button & active session breadcrumb */}
-             <div className="hidden md:flex items-center gap-2.5 flex-1 min-w-0">
-               <button
-                 onClick={() => setDesktopSidebarOpen(!desktopSidebarOpen)}
-                 className="p-2 text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors shrink-0 border border-zinc-200/80 dark:border-zinc-800"
-                 title={desktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-               >
-                 <PanelLeft className="w-4 h-4" />
-               </button>
+        {/* Unified Tablet / Split-Pane / Desktop Top Navigation Bar (>= 768px) */}
+        <header className="hidden md:flex items-center justify-between gap-3 px-3 sm:px-4 lg:px-5 py-2 bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] shrink-0 z-30">
+          {/* Zone 1: Sidebar Drawer / Toggle + Active Session */}
+          <div className="flex items-center gap-2.5 min-w-0 shrink-0">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="xl:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-zinc-700 dark:text-zinc-200 bg-[#F0F2EF] dark:bg-[#262D28] hover:bg-[#DCE2DC]/60 dark:hover:bg-[#3A443D]/60 rounded-lg border border-[#DCE2DC] dark:border-[#3A443D] transition-colors shrink-0 whitespace-nowrap"
+              title="Open Sessions Drawer"
+            >
+              <PanelLeft className="w-4 h-4 text-[#287653] dark:text-[#75B992]" />
+              <span>Sessions</span>
+              <span className="font-mono text-[11px] tabular-nums opacity-75">({sessions.length})</span>
+            </button>
 
-               <div className="hidden lg:block">
-                 <ApiUsageMonitor compact={false} />
-               </div>
+            <button
+              type="button"
+              onClick={() => setDesktopSidebarOpen(!desktopSidebarOpen)}
+              className="hidden xl:inline-flex p-2 text-zinc-600 dark:text-zinc-300 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28] rounded-lg transition-colors shrink-0 border border-[#DCE2DC] dark:border-[#3A443D]"
+              title={desktopSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
+            >
+              <PanelLeft className="w-4 h-4" />
+            </button>
 
-               {activeSessionId && activeSession && (
-                 <div className="flex items-center gap-1.5 truncate text-xs text-zinc-600 dark:text-zinc-400 bg-white/70 dark:bg-zinc-900/70 px-2.5 py-1.5 rounded-lg border border-zinc-200/60 dark:border-zinc-800/60 shadow-2xs">
-                   <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                   <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-xs">{activeSession.title}</span>
-                 </div>
-               )}
-             </div>
-
-             {/* Desktop Tabs Navigation (Hidden on Mobile) */}
-             {appMode !== 'about' && (
-               <div className="hidden md:flex bg-zinc-300/50 dark:bg-zinc-950 p-1 rounded-xl shrink-0 mt-2 md:mt-0 w-full overflow-x-auto md:w-auto custom-scrollbar">
-                {appMode === 'general' ? (
-                <>
-                  <button 
-                    onClick={() => setActiveTab('crawler')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'crawler' ? "bg-white dark:bg-zinc-800 text-blue-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Globe className="w-4 h-4" />
-                    Crawler
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('scheduler')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'scheduler' ? "bg-white dark:bg-zinc-800 text-purple-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <CalendarClock className="w-4 h-4" />
-                    Scheduler
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('smart_crawler')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'smart_crawler' ? "bg-white dark:bg-zinc-800 text-rose-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Brain className="w-4 h-4" />
-                    Smart Crawler
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('data_extractor')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'data_extractor' ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <FileText className="w-4 h-4" />
-                    Local Extractor
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('extractor')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'extractor' ? "bg-white dark:bg-zinc-800 text-emerald-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Layers className="w-4 h-4" />
-                    Extractor
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('url_processor')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'url_processor' ? "bg-white dark:bg-zinc-800 text-orange-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Settings2 className="w-4 h-4" />
-                    Processor
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('bulk')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'bulk' ? "bg-white dark:bg-zinc-800 text-indigo-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <DownloadCloud className="w-4 h-4" />
-                    Fetch
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('file_merge')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'file_merge' ? "bg-white dark:bg-zinc-800 text-cyan-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Merge className="w-4 h-4" />
-                    File Merge
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('ai_chat')}
-                    className={cn("flex-none py-2 px-3.5 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", activeTab === 'ai_chat' ? "bg-white dark:bg-zinc-800 text-purple-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                     <Sparkles className="w-4 h-4" />
-                    Chat
-                  </button>
-                  <button 
-                    onClick={() => setActiveTab('history')}
-                    className={cn("flex-none min-h-[44px] py-2 px-3.5 flex items-center justify-center gap-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all active:scale-95", activeTab === 'history' ? "bg-white dark:bg-zinc-800 text-blue-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <BarChart3 className="w-4 h-4 text-blue-500" />
-                    Insights & History
-                  </button>
-                </>
-              ) : (
-                <>
-                  <button 
-                    onClick={() => setYtActiveTab('search')}
-                    className={cn("flex-none py-2 px-4 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", ytActiveTab === 'search' ? "bg-white dark:bg-zinc-800 text-red-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Search className="w-4 h-4" />
-                    Search
-                  </button>
-                  <button 
-                    onClick={() => setYtActiveTab('analyzer')}
-                    className={cn("flex-none py-2 px-4 flex items-center justify-center gap-2 rounded-lg text-xs md:text-sm font-medium transition-all", ytActiveTab === 'analyzer' ? "bg-white dark:bg-zinc-800 text-red-600 shadow-sm" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200")}
-                  >
-                    <Youtube className="w-4 h-4" />
-                    Analyzer
-                  </button>
-                </>
-              )}
-             </div>
-             )}
-            <div className="hidden md:flex flex-1 justify-end items-center gap-2">
-               <ApiUsageMonitor />
-               {activeSessionId && activeSession && appMode !== 'about' && (
-                 <GlobalExport session={activeSession} />
-               )}
-            </div>
+            {activeSessionId && activeSession && (
+              <div className="hidden 2xl:flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-400 min-w-0">
+                <span className="text-zinc-400">/</span>
+                <span className="font-semibold text-zinc-900 dark:text-zinc-100 truncate max-w-[180px]" title={activeSession.title}>
+                  {activeSession.title}
+                </span>
+              </div>
+            )}
           </div>
 
-          <div className="flex-none md:flex-1 w-full md:h-full max-w-6xl mx-auto flex flex-col md:overflow-hidden relative">
+          {/* Zone 2: Adaptive Single-Line Tool Switcher + Overflow Menu (Never clips!) */}
+          {appMode !== 'about' && (
+            <div className="flex items-center justify-center min-w-0">
+              {appMode === 'general' ? (
+                <div className="flex items-center gap-1 bg-[#F0F2EF] dark:bg-[#262D28] p-1 rounded-xl border border-[#DCE2DC] dark:border-[#3A443D]">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('crawler')}
+                    className={cn(
+                      "px-2.5 py-1.5 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      activeTab === 'crawler'
+                        ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}
+                  >
+                    <Globe className="w-3.5 h-3.5 shrink-0" />
+                    <span>Crawler</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('smart_crawler')}
+                    className={cn(
+                      "px-2.5 py-1.5 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      activeTab === 'smart_crawler'
+                        ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}
+                  >
+                    <Brain className="w-3.5 h-3.5 shrink-0" />
+                    <span>Smart AI</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('extractor')}
+                    className={cn(
+                      "hidden lg:flex px-2.5 py-1.5 items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      activeTab === 'extractor'
+                        ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}
+                  >
+                    <Layers className="w-3.5 h-3.5 shrink-0" />
+                    <span>Extractor</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('url_processor')}
+                    className={cn(
+                      "hidden lg:flex px-2.5 py-1.5 items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      activeTab === 'url_processor'
+                        ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}
+                  >
+                    <Settings2 className="w-3.5 h-3.5 shrink-0" />
+                    <span>Processor</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('bulk')}
+                    className={cn(
+                      "hidden xl:flex px-2.5 py-1.5 items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      activeTab === 'bulk'
+                        ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}
+                  >
+                    <DownloadCloud className="w-3.5 h-3.5 shrink-0" />
+                    <span>Fetch</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('ai_chat')}
+                    className={cn(
+                      "px-2.5 py-1.5 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      activeTab === 'ai_chat'
+                        ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                    )}
+                  >
+                    <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                    <span>Chat</span>
+                  </button>
+
+                  {/* Adaptive Overflow Tools Menu */}
+                  <div className="relative" ref={toolsMenuRef}>
+                    {(() => {
+                      const overflowTabs = ['data_extractor', 'file_merge', 'scheduler', 'history'];
+                      const isMoreActive =
+                        overflowTabs.includes(activeTab) ||
+                        (['extractor', 'url_processor', 'bulk'].includes(activeTab));
+                      const activeOverflowLabel =
+                        activeTab === 'data_extractor' ? 'Local Parser' :
+                        activeTab === 'file_merge' ? 'File Merge' :
+                        activeTab === 'scheduler' ? 'Scheduler' :
+                        activeTab === 'history' ? 'Insights' :
+                        activeTab === 'extractor' ? 'Extractor' :
+                        activeTab === 'url_processor' ? 'Processor' :
+                        activeTab === 'bulk' ? 'Fetch' :
+                        'More';
+
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => setToolsMenuOpen(prev => !prev)}
+                            className={cn(
+                              "px-2.5 py-1.5 flex items-center gap-1 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                              overflowTabs.includes(activeTab)
+                                ? "bg-white dark:bg-[#1F2420] text-[#287653] dark:text-[#75B992] shadow-xs font-semibold"
+                                : isMoreActive
+                                  ? "bg-white/60 dark:bg-[#1F2420]/60 lg:bg-transparent lg:dark:bg-transparent text-[#287653] dark:text-[#75B992] lg:text-zinc-600 lg:dark:text-zinc-400 font-semibold lg:font-medium"
+                                  : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100"
+                            )}
+                          >
+                            <span className="lg:hidden">{activeOverflowLabel}</span>
+                            <span className="hidden lg:inline">
+                              {overflowTabs.includes(activeTab) ? activeOverflowLabel : 'More'}
+                            </span>
+                            <ChevronDown className={cn("w-3.5 h-3.5 transition-transform", toolsMenuOpen && "rotate-180")} />
+                          </button>
+
+                          {toolsMenuOpen && (
+                            <div className="absolute right-0 top-full mt-2 w-56 bg-white dark:bg-[#1F2420] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl shadow-xl py-1.5 z-50">
+                              <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                                Tools & Analytics
+                              </div>
+
+                              {/* Shown inside menu on md (768-1023px) */}
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('extractor'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "lg:hidden w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'extractor' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <Layers className="w-4 h-4 shrink-0" />
+                                <span>Extractor</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('url_processor'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "lg:hidden w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'url_processor' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <Settings2 className="w-4 h-4 shrink-0" />
+                                <span>URL Processor</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('bulk'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "xl:hidden w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'bulk' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <DownloadCloud className="w-4 h-4 shrink-0" />
+                                <span>Bulk Fetch</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('data_extractor'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'data_extractor' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <FileText className="w-4 h-4 shrink-0" />
+                                <span>Local Extractor</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('file_merge'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'file_merge' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <Merge className="w-4 h-4 shrink-0" />
+                                <span>File Merger</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('scheduler'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'scheduler' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <CalendarClock className="w-4 h-4 shrink-0" />
+                                <span>Scheduler</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => { setActiveTab('history'); setToolsMenuOpen(false); }}
+                                className={cn(
+                                  "w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]",
+                                  activeTab === 'history' ? "text-[#287653] dark:text-[#75B992] font-semibold" : "text-zinc-700 dark:text-zinc-300"
+                                )}
+                              >
+                                <BarChart3 className="w-4 h-4 shrink-0" />
+                                <span>Insights & History</span>
+                              </button>
+
+                              <div className="my-1 border-t border-[#DCE2DC] dark:border-[#3A443D]" />
+
+                              <button
+                                type="button"
+                                onClick={() => { setAppMode('about'); setActiveSessionId(null); setToolsMenuOpen(false); }}
+                                className="w-full px-3 py-2 text-left text-xs flex items-center gap-2.5 text-zinc-600 dark:text-zinc-400 hover:bg-[#F0F2EF] dark:hover:bg-[#262D28]"
+                              >
+                                <Info className="w-4 h-4 shrink-0" />
+                                <span>About & Blueprints</span>
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      );
+                    })()}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1 bg-[#F0F2EF] dark:bg-[#262D28] p-1 rounded-xl border border-[#DCE2DC] dark:border-[#3A443D]">
+                  <button
+                    type="button"
+                    onClick={() => setYtActiveTab('search')}
+                    className={cn(
+                      "px-3.5 py-1.5 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      ytActiveTab === 'search' ? "bg-white dark:bg-[#1F2420] text-red-600 dark:text-red-400 shadow-xs font-semibold" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    )}
+                  >
+                    <Search className="w-3.5 h-3.5" />
+                    <span>Search</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setYtActiveTab('analyzer')}
+                    className={cn(
+                      "px-3.5 py-1.5 flex items-center gap-1.5 rounded-lg text-xs font-medium transition-all whitespace-nowrap shrink-0",
+                      ytActiveTab === 'analyzer' ? "bg-white dark:bg-[#1F2420] text-red-600 dark:text-red-400 shadow-xs font-semibold" : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+                    )}
+                  >
+                    <Youtube className="w-3.5 h-3.5" />
+                    <span>Analyzer</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Zone 3: Single API Monitor + MCP + Session Export */}
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="xl:hidden">
+              <ApiUsageMonitor compact={true} />
+            </div>
+            <div className="hidden xl:block">
+              <ApiUsageMonitor compact={false} />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setSettingsModalOpen(true)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#1F2420] hover:bg-[#F0F2EF] dark:hover:bg-[#262D28] text-zinc-700 dark:text-zinc-200 text-xs font-medium transition-colors whitespace-nowrap shrink-0"
+              title="Settings & Scoped MCP Control Center"
+            >
+              <Settings className="w-3.5 h-3.5 text-[#287653] dark:text-[#75B992]" />
+              <span className="hidden lg:inline">MCP</span>
+            </button>
+
+            {activeSessionId && activeSession && appMode !== 'about' && (
+              <GlobalExport session={activeSession} />
+            )}
+          </div>
+        </header>
+
+        {/* Main Workspace Viewport */}
+        <div className="flex-1 flex flex-col p-2 sm:p-3 lg:p-4 min-h-0 overflow-y-auto lg:overflow-hidden pb-[calc(5rem+env(safe-area-inset-bottom))] md:pb-3 lg:pb-4">
+          <div className="flex-1 w-full max-w-[1600px] mx-auto flex flex-col min-h-0 lg:overflow-hidden relative">
             {appMode !== 'about' && <TabInfoBanner tab={appMode === 'general' ? activeTab : ytActiveTab} />}
-            <div className="flex-1 flex w-full h-full min-h-0 relative">
+            <div className="flex-1 flex w-full min-h-0 relative">
               {appMode === 'about' ? (
                 <AboutPage onBack={() => setAppMode('general')} />
               ) : (
@@ -1665,6 +2051,15 @@ export default function App() {
         onClose={() => setSelectedNotesSession(null)}
         session={selectedNotesSession}
         userId={userId}
+      />
+      <SettingsMcpModal
+        isOpen={settingsModalOpen}
+        onClose={() => setSettingsModalOpen(false)}
+        userId={userId}
+        credentials={mcpCredentials}
+        onCredentialsChange={setMcpCredentials}
+        onImportAgentSession={handleImportAgentSession}
+        onForceSyncSessions={() => syncSessionsToMcp(sessions)}
       />
     </div>
   );

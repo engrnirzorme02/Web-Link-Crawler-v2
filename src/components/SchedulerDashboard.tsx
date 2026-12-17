@@ -25,6 +25,7 @@ import {
   Trash2
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
+import { createEventSourceConnection } from '../lib/api';
 import {
   CrawlLog,
   CrawlSchedule,
@@ -351,11 +352,9 @@ export function SchedulerDashboard({ userId, onOpenCrawler }: SchedulerDashboard
       params.append('customRegex', schedule.filters.customRegex);
     }
 
-    const eventSource = new EventSource(`/api/crawl?${params.toString()}`);
-
-    eventSource.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
+    const sseConnection = createEventSourceConnection({
+      url: `/api/crawl?${params.toString()}`,
+      onMessage: (data) => {
         if (data.type === 'status') {
           if (data.stats?.pagesCrawled !== undefined) {
             pagesCrawled = data.stats.pagesCrawled;
@@ -376,17 +375,18 @@ export function SchedulerDashboard({ userId, onOpenCrawler }: SchedulerDashboard
           } : null);
         } else if (data.type === 'error') {
           errorsCount++;
+          sseConnection.close();
+          finishJob(schedule, pagesCrawled, linksFound, errorsCount, startTime, 'failed', data.message || 'Crawl failed', discoveredUrls);
         } else if (data.type === 'done') {
-          eventSource.close();
+          sseConnection.close();
           finishJob(schedule, pagesCrawled, linksFound, errorsCount, startTime, 'completed', undefined, discoveredUrls);
         }
-      } catch (e) {}
-    };
-
-    eventSource.onerror = () => {
-      eventSource.close();
-      finishJob(schedule, pagesCrawled, linksFound, errorsCount + 1, startTime, 'failed', 'Connection lost or network timeout', discoveredUrls);
-    };
+      },
+      onError: (fatalError) => {
+        sseConnection.close();
+        finishJob(schedule, pagesCrawled, linksFound, errorsCount + 1, startTime, 'failed', fatalError || 'Connection lost or network timeout', discoveredUrls);
+      }
+    });
   };
 
   // Finish Crawl Job: Record log, update schedule, save session document, notify user

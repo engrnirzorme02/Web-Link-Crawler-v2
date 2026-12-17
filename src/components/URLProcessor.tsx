@@ -24,6 +24,8 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
   const [copiedSuccess, setCopiedSuccess] = useState(false);
   const [copiedUnmodified, setCopiedUnmodified] = useState(false);
   const [resetFeedback, setResetFeedback] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'config' | 'results'>('config');
+  const [error, setError] = useState('');
 
   const handleResetDefaults = () => {
     resetProcessType();
@@ -113,6 +115,7 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
   };
 
   const handleProcess = () => {
+    setError('');
     let combinedText = inputUrls;
     if (attachedFiles.length > 0) {
       combinedText += '\n' + attachedFiles.map(f => f.content).join('\n');
@@ -120,7 +123,10 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
     }
 
     const urls = combinedText.split('\n').map(u => u.trim()).filter(Boolean);
-    if (urls.length === 0) return;
+    if (urls.length === 0) {
+      setError('Please enter or upload at least one URL.');
+      return;
+    }
 
     let success: string[] = [];
     let unmodified: string[] = [];
@@ -205,7 +211,7 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
       success = Array.from(new Set(extracted));
     } else if (processType === 'polish') {
       if (!polishMatchStr) {
-        alert('Please enter a string to match for polishing.');
+        setError('Please enter a string to match for polishing.');
         return;
       }
       urls.forEach(url => {
@@ -218,7 +224,7 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
       });
     } else if (processType === 'filter') {
       if (!filterMatchStr) {
-        alert('Please enter a string/regex to filter by.');
+        setError('Please enter a string or regex to filter by.');
         return;
       }
       
@@ -241,12 +247,12 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
           }
         });
       } catch (e: any) {
-        alert(`Invalid regex: ${e.message}`);
+        setError(`Invalid regex: ${e.message}`);
         return;
       }
     } else if (processType === 'exclude') {
       if (!excludeMatchStr) {
-        alert('Please enter a string/regex to exclude by.');
+        setError('Please enter a string or regex to exclude by.');
         return;
       }
       
@@ -269,13 +275,14 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
           }
         });
       } catch (e: any) {
-        alert(`Invalid regex: ${e.message}`);
+        setError(`Invalid regex: ${e.message}`);
         return;
       }
     }
 
     setSuccessList(success);
     setUnmodifiedList(unmodified);
+    setMobileTab('results');
     saveToFirebase(success, unmodified);
   };
 
@@ -306,19 +313,61 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
   };
 
   return (
-    <div className="flex flex-col md:flex-row h-auto md:h-full gap-4 w-full">
-      <div className="w-full md:w-1/3 flex flex-col gap-4">
-        <div className="bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm flex flex-col flex-1">
-          <div className="flex items-center gap-2 mb-4 text-zinc-800 dark:text-zinc-200 font-semibold">
-            <Settings2 className="w-5 h-5 text-blue-500" />
+    <div className="flex flex-col flex-1 min-h-0 w-full bg-white dark:bg-[#1F2420] rounded-2xl border border-[#DCE2DC] dark:border-[#3A443D] overflow-hidden">
+      {/* Mobile / Tablet Switcher (< 1024px) */}
+      <div className="lg:hidden flex items-center p-1.5 bg-white dark:bg-[#1F2420] border-b border-[#DCE2DC] dark:border-[#3A443D] gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobileTab('config')}
+          className={cn(
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap px-3",
+            mobileTab === 'config'
+              ? "bg-[#287653] text-white shadow-xs"
+              : "bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-300"
+          )}
+        >
+          <Settings2 className="w-4 h-4 shrink-0" />
+          <span>Input & Action</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('results')}
+          className={cn(
+            "flex-1 min-h-[40px] flex items-center justify-center gap-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap px-3",
+            mobileTab === 'results'
+              ? "bg-[#287653] text-white shadow-xs"
+              : "bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-600 dark:text-zinc-300"
+          )}
+        >
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>Output Lists</span>
+          {(successList.length > 0 || unmodifiedList.length > 0) && (
+            <span className={cn(
+              "px-1.5 py-0.5 rounded-md text-[10px] font-mono tabular-nums",
+              mobileTab === 'results' ? "bg-white/20 text-white" : "bg-[#287653] text-white"
+            )}>
+              {successList.length}
+            </span>
+          )}
+        </button>
+      </div>
+
+      <div className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-hidden">
+        {/* Left Config */}
+        <div className={cn(
+          "w-full lg:w-[350px] xl:w-[380px] shrink-0 lg:border-r border-[#DCE2DC] dark:border-[#3A443D] bg-white dark:bg-[#1F2420] flex-col flex-1 lg:flex-none min-h-0",
+          mobileTab === 'config' ? 'flex' : 'hidden lg:flex'
+        )}>
+          <div className="p-4 border-b border-[#DCE2DC] dark:border-[#3A443D] flex items-center gap-2 text-zinc-900 dark:text-zinc-100 font-semibold text-base shrink-0">
+            <Settings2 className="w-4 h-4 text-[#287653] dark:text-[#75B992]" />
             URL Processor
           </div>
           
-          <div className="space-y-4 flex-1 flex flex-col">
+          <div className="p-4 space-y-4 flex-1 overflow-y-auto custom-scrollbar">
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400">URLs to Process</label>
-                <label className="cursor-pointer flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300">
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">URLs to Process</label>
+                <label className="cursor-pointer flex items-center gap-1 text-xs text-[#287653] hover:text-[#216345] dark:text-[#75B992] font-medium whitespace-nowrap">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Upload File(s)</span>
                   <input 
@@ -332,13 +381,13 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
               {attachedFiles.length > 0 && (
                 <div className="flex flex-wrap gap-2 mb-2">
                   {attachedFiles.map((file, idx) => (
-                    <div key={idx} className="flex items-center gap-1.5 bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 px-2.5 py-1 rounded-lg border border-blue-200 dark:border-blue-800/30 text-xs">
-                      <FileText className="w-3 h-3" />
+                    <div key={idx} className="flex items-center gap-1.5 bg-[#287653]/10 text-[#287653] dark:text-[#75B992] px-2.5 py-1 rounded-lg border border-[#287653]/20 text-xs">
+                      <FileText className="w-3 h-3 shrink-0" />
                       <span className="max-w-[120px] truncate">{file.name}</span>
                       <button 
                         type="button" 
                         onClick={() => removeAttachedFile(idx)}
-                        className="text-blue-500 hover:text-blue-700 dark:hover:text-blue-200"
+                        className="hover:opacity-75"
                       >
                         <X className="w-3 h-3" />
                       </button>
@@ -350,60 +399,60 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
                 value={inputUrls}
                 onChange={(e) => setInputUrls(e.target.value)}
                 placeholder="Paste URLs here, one per line..."
-                className="w-full h-32 md:h-48 bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-3 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50 resize-none font-mono"
+                className="w-full h-36 bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl p-3 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-[#287653]/40 resize-none font-mono"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Action</label>
+              <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Action</label>
               <div className="flex flex-col gap-2">
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
                   <input 
                     type="radio" 
                     name="processType" 
                     checked={processType === 'remove_duplicates'} 
                     onChange={() => setProcessType('remove_duplicates')}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="text-[#287653] focus:ring-[#287653]"
                   />
                   Remove Duplicates Only
                 </label>
-                <label className="flex items-center gap-2 text-sm cursor-pointer font-medium text-emerald-600 dark:text-emerald-400">
+                <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer font-medium text-[#287653] dark:text-[#75B992]">
                   <input 
                     type="radio" 
                     name="processType" 
                     checked={processType === 'purify'} 
                     onChange={() => setProcessType('purify')}
-                    className="text-emerald-600 focus:ring-emerald-500"
+                    className="text-[#287653] focus:ring-[#287653]"
                   />
-                  ✨ Purify Web Links (HTTP/HTTPS only)
+                  Purify Web Links (HTTP/HTTPS only)
                 </label>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
                   <input 
                     type="radio" 
                     name="processType" 
                     checked={processType === 'polish'} 
                     onChange={() => setProcessType('polish')}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="text-[#287653] focus:ring-[#287653]"
                   />
                   Polish URL (Remove part after match)
                 </label>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
                   <input 
                     type="radio" 
                     name="processType" 
                     checked={processType === 'filter'} 
                     onChange={() => setProcessType('filter')}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="text-[#287653] focus:ring-[#287653]"
                   />
                   Filter URLs (Keep matching)
                 </label>
-                <label className="flex items-center gap-2 text-sm cursor-pointer">
+                <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer">
                   <input 
                     type="radio" 
                     name="processType" 
                     checked={processType === 'exclude'} 
                     onChange={() => setProcessType('exclude')}
-                    className="text-blue-600 focus:ring-blue-500"
+                    className="text-[#287653] focus:ring-[#287653]"
                   />
                   Exclude URLs (Remove matching)
                 </label>
@@ -411,13 +460,13 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
             </div>
 
             {(processType === 'filter' || processType === 'exclude') && (
-              <div className="mb-3">
-                <label className="flex items-center gap-2 text-sm cursor-pointer text-zinc-700 dark:text-zinc-300">
+              <div>
+                <label className="flex items-center gap-2 text-xs sm:text-sm cursor-pointer text-zinc-700 dark:text-zinc-300">
                   <input 
                     type="checkbox" 
                     checked={useRegex} 
                     onChange={(e) => setUseRegex(e.target.checked)}
-                    className="text-blue-600 focus:ring-blue-500 rounded border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900"
+                    className="text-[#287653] focus:ring-[#287653] rounded border-zinc-300 dark:border-zinc-700"
                   />
                   Use Regular Expressions
                 </label>
@@ -426,13 +475,13 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
 
             {processType === 'polish' && (
               <div>
-                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Match String to Remove After (e.g. "?", "#", "id=")</label>
+                <label className="block text-xs font-medium text-zinc-500 dark:text-zinc-400 mb-1.5">Match String to Remove After (e.g. &quot;?&quot;, &quot;#&quot;, &quot;id=&quot;)</label>
                 <input 
                   type="text" 
                   value={polishMatchStr}
                   onChange={(e) => setPolishMatchStr(e.target.value)}
                   placeholder="String to match..."
-                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                  className="w-full bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#287653]/40"
                 />
               </div>
             )}
@@ -445,7 +494,7 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
                   value={filterMatchStr}
                   onChange={(e) => setFilterMatchStr(e.target.value)}
                   placeholder="e.g. blog, news..."
-                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                  className="w-full bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#287653]/40"
                 />
               </div>
             )}
@@ -458,107 +507,63 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
                   value={excludeMatchStr}
                   onChange={(e) => setExcludeMatchStr(e.target.value)}
                   placeholder="e.g. .jpg, .mp4, admin..."
-                  className="w-full bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/50"
+                  className="w-full bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-lg p-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#287653]/40"
                 />
               </div>
             )}
 
-            <div className="pt-2 flex flex-col gap-2 mt-auto">
-              <button 
-                onClick={handleProcess}
-                className="w-full min-h-[44px] bg-blue-600 hover:bg-blue-700 text-white font-medium py-3 rounded-xl transition-all shadow-md active:scale-[0.98] flex items-center justify-center gap-2 text-sm"
-              >
-                <Play className="w-4 h-4 fill-current" />
-                Process URLs
-              </button>
-
-              <button
-                type="button"
-                onClick={handleResetDefaults}
-                className="w-full min-h-[44px] py-2.5 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200 transition-all text-xs font-medium flex items-center justify-center gap-2 active:scale-[0.98]"
-                title="Reset all processor parameters to factory defaults"
-              >
-                <RotateCcw className={cn("w-3.5 h-3.5", resetFeedback && "animate-spin text-emerald-500")} />
-                <span>{resetFeedback ? "Defaults Restored!" : "Reset to Factory Defaults"}</span>
-              </button>
-            </div>
+            {error && (
+              <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-900/50 rounded-lg px-3 py-2">
+                {error}
+              </p>
+            )}
           </div>
-        </div>
-      </div>
 
-      <div className="w-full md:w-2/3 flex flex-col gap-4 overflow-hidden">
-        <div className="flex-1 bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm flex flex-col min-h-0">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              Success / Matches ({successList.length})
-            </h3>
-            <div className="flex items-center gap-2">
-              <button 
-                onClick={() => copyList(successList, 'success')}
-                disabled={successList.length === 0}
-                className="text-xs bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 px-3 py-1.5 rounded-md hover:bg-emerald-100 dark:hover:bg-emerald-900/50 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium"
-              >
-                {copiedSuccess ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copiedSuccess ? 'Copied' : 'Copy'}
-              </button>
-              <button 
-                onClick={() => downloadList(successList, 'success')}
-                disabled={successList.length === 0}
-                className="text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-3 py-1.5 rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium"
-                title="Download as TXT file"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Download
-              </button>
-            </div>
-          </div>
-          <div className="flex-1 overflow-y-auto bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 custom-scrollbar text-sm font-mono whitespace-pre-wrap flex flex-col gap-2">
-            {successList.length > 0 ? (
-              <>
-                <div>{successList.slice(0, visibleSuccessCount).join('\n')}</div>
-                {successList.length > visibleSuccessCount && (
-                  <div className="flex items-center gap-3 pt-2 pb-1 border-t border-zinc-200 dark:border-zinc-800/50 mt-auto">
-                    <span className="text-xs text-zinc-500">Showing {visibleSuccessCount} of {successList.length}</span>
-                    <button 
-                      onClick={() => setVisibleSuccessCount(p => p + 500)}
-                      className="text-xs font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
-                    >
-                      Load More
-                    </button>
-                    <button 
-                      onClick={() => setVisibleSuccessCount(successList.length)}
-                      className="text-xs font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400"
-                    >
-                      Expand All
-                    </button>
-                  </div>
-                )}
-              </>
-            ) : <span className="text-zinc-400">No results yet...</span>}
+          <div className="p-3.5 sm:p-4 border-t border-[#DCE2DC] dark:border-[#3A443D] flex flex-col gap-2 shrink-0 bg-white dark:bg-[#1F2420]">
+            <button 
+              onClick={handleProcess}
+              className="w-full min-h-[44px] bg-[#287653] hover:bg-[#216345] text-white font-semibold py-2.5 rounded-xl transition-all shadow-xs active:scale-[0.98] flex items-center justify-center gap-2 text-sm"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              Process URLs
+            </button>
+
+            <button
+              type="button"
+              onClick={handleResetDefaults}
+              className="w-full min-h-[38px] py-2 px-3 rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] bg-[#F0F2EF] dark:bg-[#262D28] hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-600 dark:text-zinc-300 transition-all text-xs font-medium flex items-center justify-center gap-2"
+              title="Reset all processor parameters to factory defaults"
+            >
+              <RotateCcw className={cn("w-3.5 h-3.5", resetFeedback && "animate-spin text-[#287653]")} />
+              <span>{resetFeedback ? "Defaults Restored!" : "Reset Defaults"}</span>
+            </button>
           </div>
         </div>
 
-        {processType !== 'remove_duplicates' && (
-          <div className="flex-1 bg-white dark:bg-zinc-950 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-4 shadow-sm flex flex-col min-h-0">
-            <div className="flex items-center justify-between mb-4">
-              <h3 className="font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-2">
-                <FileX className="w-4 h-4 text-amber-500" />
-                Unmodified / No Match ({unmodifiedList.length})
+        {/* Right Output Lists */}
+        <div className={cn(
+          "flex-1 flex-col min-w-0 min-h-0 bg-[#F7F8F6] dark:bg-[#171B18] p-3 sm:p-4 gap-3 sm:gap-4 overflow-y-auto lg:overflow-hidden",
+          mobileTab === 'results' ? 'flex' : 'hidden lg:flex'
+        )}>
+          <div className="flex-1 min-h-[200px] bg-white dark:bg-[#1F2420] rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] p-3.5 sm:p-4 flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+              <h3 className="text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-2 whitespace-nowrap">
+                <CheckCircle2 className="w-4 h-4 text-[#287653] dark:text-[#75B992]" />
+                Success / Matches (<span className="font-mono tabular-nums">{successList.length}</span>)
               </h3>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 shrink-0">
                 <button 
-                  onClick={() => copyList(unmodifiedList, 'unmodified')}
-                  disabled={unmodifiedList.length === 0}
-                  className="text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 px-3 py-1.5 rounded-md hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium"
+                  onClick={() => copyList(successList, 'success')}
+                  disabled={successList.length === 0}
+                  className="text-xs bg-[#287653]/10 text-[#287653] dark:text-[#75B992] px-2.5 py-1.5 rounded-lg hover:bg-[#287653]/20 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium whitespace-nowrap"
                 >
-                  {copiedUnmodified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  {copiedUnmodified ? 'Copied' : 'Copy'}
+                  {copiedSuccess ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedSuccess ? 'Copied' : 'Copy'}
                 </button>
                 <button 
-                  onClick={() => downloadList(unmodifiedList, 'unmodified')}
-                  disabled={unmodifiedList.length === 0}
-                  className="text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 px-3 py-1.5 rounded-md hover:bg-blue-100 dark:hover:bg-blue-900/50 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium"
+                  onClick={() => downloadList(successList, 'success')}
+                  disabled={successList.length === 0}
+                  className="text-xs bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-700 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium whitespace-nowrap border border-[#DCE2DC] dark:border-[#3A443D]"
                   title="Download as TXT file"
                 >
                   <Download className="w-3.5 h-3.5" />
@@ -566,22 +571,22 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
                 </button>
               </div>
             </div>
-            <div className="flex-1 overflow-y-auto bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3 custom-scrollbar text-sm font-mono whitespace-pre-wrap flex flex-col gap-2">
-              {unmodifiedList.length > 0 ? (
+            <div className="flex-1 overflow-y-auto bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl p-3 custom-scrollbar text-xs sm:text-sm font-mono whitespace-pre-wrap break-all flex flex-col gap-2">
+              {successList.length > 0 ? (
                 <>
-                  <div>{unmodifiedList.slice(0, visibleUnmodifiedCount).join('\n')}</div>
-                  {unmodifiedList.length > visibleUnmodifiedCount && (
-                    <div className="flex items-center gap-3 pt-2 pb-1 border-t border-zinc-200 dark:border-zinc-800/50 mt-auto">
-                      <span className="text-xs text-zinc-500">Showing {visibleUnmodifiedCount} of {unmodifiedList.length}</span>
+                  <div>{successList.slice(0, visibleSuccessCount).join('\n')}</div>
+                  {successList.length > visibleSuccessCount && (
+                    <div className="flex items-center gap-3 pt-2 pb-1 border-t border-[#DCE2DC] dark:border-[#3A443D] mt-auto">
+                      <span className="text-xs text-zinc-500 font-mono tabular-nums">Showing {visibleSuccessCount} of {successList.length}</span>
                       <button 
-                        onClick={() => setVisibleUnmodifiedCount(p => p + 500)}
-                        className="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400"
+                        onClick={() => setVisibleSuccessCount(p => p + 500)}
+                        className="text-xs font-medium text-[#287653] dark:text-[#75B992]"
                       >
                         Load More
                       </button>
                       <button 
-                        onClick={() => setVisibleUnmodifiedCount(unmodifiedList.length)}
-                        className="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400"
+                        onClick={() => setVisibleSuccessCount(successList.length)}
+                        className="text-xs font-medium text-[#287653] dark:text-[#75B992]"
                       >
                         Expand All
                       </button>
@@ -591,7 +596,61 @@ export default function URLProcessor({ session, userId, onSessionCreated }: URLP
               ) : <span className="text-zinc-400">No results yet...</span>}
             </div>
           </div>
-        )}
+
+          {processType !== 'remove_duplicates' && (
+            <div className="flex-1 min-h-[200px] bg-white dark:bg-[#1F2420] rounded-xl border border-[#DCE2DC] dark:border-[#3A443D] p-3.5 sm:p-4 flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+                <h3 className="text-xs sm:text-sm font-semibold text-zinc-800 dark:text-zinc-200 flex items-center gap-2 whitespace-nowrap">
+                  <FileX className="w-4 h-4 text-amber-500" />
+                  Unmodified / No Match (<span className="font-mono tabular-nums">{unmodifiedList.length}</span>)
+                </h3>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button 
+                    onClick={() => copyList(unmodifiedList, 'unmodified')}
+                    disabled={unmodifiedList.length === 0}
+                    className="text-xs bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 px-2.5 py-1.5 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium whitespace-nowrap"
+                  >
+                    {copiedUnmodified ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedUnmodified ? 'Copied' : 'Copy'}
+                  </button>
+                  <button 
+                    onClick={() => downloadList(unmodifiedList, 'unmodified')}
+                    disabled={unmodifiedList.length === 0}
+                    className="text-xs bg-[#F0F2EF] dark:bg-[#262D28] text-zinc-700 dark:text-zinc-200 px-2.5 py-1.5 rounded-lg hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors flex items-center gap-1.5 disabled:opacity-50 font-medium whitespace-nowrap border border-[#DCE2DC] dark:border-[#3A443D]"
+                    title="Download as TXT file"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Download
+                  </button>
+                </div>
+              </div>
+              <div className="flex-1 overflow-y-auto bg-[#F7F8F6] dark:bg-[#171B18] border border-[#DCE2DC] dark:border-[#3A443D] rounded-xl p-3 custom-scrollbar text-xs sm:text-sm font-mono whitespace-pre-wrap break-all flex flex-col gap-2">
+                {unmodifiedList.length > 0 ? (
+                  <>
+                    <div>{unmodifiedList.slice(0, visibleUnmodifiedCount).join('\n')}</div>
+                    {unmodifiedList.length > visibleUnmodifiedCount && (
+                      <div className="flex items-center gap-3 pt-2 pb-1 border-t border-[#DCE2DC] dark:border-[#3A443D] mt-auto">
+                        <span className="text-xs text-zinc-500 font-mono tabular-nums">Showing {visibleUnmodifiedCount} of {unmodifiedList.length}</span>
+                        <button 
+                          onClick={() => setVisibleUnmodifiedCount(p => p + 500)}
+                          className="text-xs font-medium text-amber-600 dark:text-amber-400"
+                        >
+                          Load More
+                        </button>
+                        <button 
+                          onClick={() => setVisibleUnmodifiedCount(unmodifiedList.length)}
+                          className="text-xs font-medium text-amber-600 dark:text-amber-400"
+                        >
+                          Expand All
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : <span className="text-zinc-400">No results yet...</span>}
+              </div>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

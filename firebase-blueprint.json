@@ -106,6 +106,29 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "url", "status", "startedAt"]
+    },
+    "mcp_credentials": {
+      "title": "McpCredential",
+      "description": "Scoped MCP and headless agent credential profile owned by a user",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Credential profile ID" },
+        "userId": { "type": "string", "description": "Owner UID" },
+        "name": { "type": "string", "description": "Human-friendly credential label" },
+        "description": { "type": "string", "description": "Optional purpose notes" },
+        "environmentHint": { "type": "string", "description": "Target client environment" },
+        "token": { "type": "string", "description": "Generated wlc_mcp_ bearer token" },
+        "allowAllScopes": { "type": "boolean", "description": "Master all-permissions flag" },
+        "scopes": { "type": "array", "description": "List of explicitly granted scope IDs" },
+        "enabled": { "type": "boolean", "description": "Active or paused status" },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Optional ISO expiration timestamp" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastUsedAt": { "type": "string", "format": "date-time" },
+        "totalCalls": { "type": "number" },
+        "blockedCalls": { "type": "number" }
+      },
+      "required": ["id", "userId", "name", "token", "allowAllScopes", "scopes", "enabled"]
     }
   },
   "firestore": {
@@ -132,6 +155,10 @@
     "/blueprint_history/{historyId}": {
       "schema": { "$ref": "#/entities/blueprint_history" },
       "description": "Versioned architecture blueprint specs"
+    },
+    "/mcp_credentials/{credentialId}": {
+      "schema": { "$ref": "#/entities/mcp_credentials" },
+      "description": "Scoped MCP & CLI agent credentials private to owner"
     }
   }
 }
